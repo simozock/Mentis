@@ -28,7 +28,7 @@ jobs:
           version: '6.8.3'
           arch: linux_gcc_64
           cache: true
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22  # v4.5.0-rc3 (was @latest)
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4  # v4.5.0-rc3 (was @latest)
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -55,7 +55,7 @@ jobs:
           version: '6.8.3'
           arch: linux_gcc_64
           cache: true
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22  # v4.5.0-rc3 (was @latest)
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4  # v4.5.0-rc3 (was @latest)
       - name: Install clang-tidy
         run: sudo apt-get update && sudo apt-get install -y clang-tidy
       - name: Configure
@@ -85,7 +85,7 @@ jobs:
           version: '6.8.3'
           arch: linux_gcc_64
           cache: true
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22  # v4.5.0-rc3 (was @latest)
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4  # v4.5.0-rc3 (was @latest)
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
