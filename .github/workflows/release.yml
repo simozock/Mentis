@@ -340,7 +340,9 @@ jobs:
             -DQT_HOST_PATH="$QT_ROOT/$QT_VERSION/gcc_64" \
             -DMENTIS_HOST_TRANSLATIONS="$PWD/build-host/tools/translations/MentisTranslations" \
             -DBUILD_TESTING=OFF
-          cmake --build build-android --target MentisMobile_make_apk MentisMobile_make_aab
+          # One after the other: both rewrite android-build, and in parallel the APK failed (1.2.0).
+          cmake --build build-android --target MentisMobile_make_apk
+          cmake --build build-android --target MentisMobile_make_aab
       # Qt's release build is unsigned and Android refuses it. The key never enters the repository.
       - name: Sign
         env:
