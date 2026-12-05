@@ -794,17 +794,16 @@ QHash<MindNode *, QPointF> MapLayout::placedPositions(MindNode *top) const {
         for (const auto &child : node->children)
             if (!child->floating && placed.contains(child.get())) shift(child.get(), by);
     };
-    // Returns true when node's branch holds a topic moved by hand.
-    const std::function<bool(MindNode *)> clear = [&](MindNode *node) {
+    // Returns true when node's branch holds a topic moved by hand. Called from the leaves up (below), not
+    // recursively: its frame is large and 500 levels (kMaxTreeDepth) overflowed MSVC's 1 MB stack.
+    QHash<const MindNode *, bool> handMovedBelow;
+    const auto clear = [&](MindNode *node) {
         QList<MindNode *> moved, others;
         bool handMoved = false;
         for (const auto &child : node->children) {
             if (child->summaryTopic || !placed.contains(child.get())) continue;
-            if (child->floating) {  // its own branch makes room inside; it is no obstacle here
-                clear(child.get());
-                continue;
-            }
-            handMoved |= clear(child.get());
+            if (child->floating) continue;  // its own branch made room inside; it is no obstacle here
+            handMoved |= handMovedBelow.value(child.get());
             if (isTableCell(child.get()) || laidOnAxis(child.get())) continue;
             if (keepsHandMove(child.get())) {
                 moved.append(child.get());
@@ -874,7 +873,15 @@ QHash<MindNode *, QPointF> MapLayout::placedPositions(MindNode *top) const {
         }
         return handMoved;
     };
-    clear(top);
+    // Every branch before its parent: the reverse of a depth-first order with the parent first.
+    QList<MindNode *> order, pending{top};
+    while (!pending.isEmpty()) {
+        MindNode *node = pending.takeLast();
+        order.append(node);
+        for (const auto &child : node->children)
+            if (!child->summaryTopic && placed.contains(child.get())) pending.append(child.get());
+    }
+    for (auto it = order.crbegin(); it != order.crend(); ++it) handMovedBelow.insert(*it, clear(*it));
     return placed;
 }
 
