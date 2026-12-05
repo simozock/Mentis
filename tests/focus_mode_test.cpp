@@ -92,6 +92,15 @@ void FocusModeTest::actionButtonAndEscToggle() {
 void FocusModeTest::staysAcrossViews() {
     toggle();
     QVERIFY(m_window->isFullScreen());
+    // Present shares the focus group, shown on the map only; the manual's ? is in every view
+    // (user, 2026-12-05).
+    auto *present = m_window->findChild<QToolButton *>(QStringLiteral("PresentButton"));
+    auto *help = m_window->findChild<QToolButton *>(QStringLiteral("HelpButton"));
+    QVERIFY(present && help);
+    QCOMPARE(present->parentWidget(), button()->parentWidget());
+    QVERIFY(help->parentWidget() != button()->parentWidget());
+    QVERIFY(present->isVisible());
+    bool first = true;
     for (const QString view : {QStringLiteral("Switch between map and outliner"), QStringLiteral("Gantt chart"),
                                QStringLiteral("Switch between map and outliner")}) {
         QAction *show = action(view);
@@ -101,6 +110,9 @@ void FocusModeTest::staysAcrossViews() {
         QVERIFY2(m_window->isFullScreen(), qPrintable(view));
         QVERIFY(button()->isVisible());  // in every view
         QVERIFY(button()->isChecked());
+        QVERIFY(help->isVisible());
+        if (first) QVERIFY(!present->isVisible());  // the outliner
+        first = false;
     }
     toggle();
     QVERIFY(!m_window->isFullScreen());

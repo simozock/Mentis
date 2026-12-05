@@ -23,6 +23,14 @@ Dialog {
     // buttons' visibility: a hidden footer hides them too, so it would never come back.
     property bool buttonsShown: buttonRow.children.length > 0
     signal closeClicked()
+    // The field that takes the focus, with the on-screen keyboard, once the modal is open (user's
+    // request 2026-11-30, as the desktop's modals: FEAT-114 tags, FEAT-097 B3 note).
+    property Item firstField: null
+    onOpened: {
+        if (!firstField) return
+        firstField.forceActiveFocus()
+        Qt.inputMethod.show()
+    }
     // Asked before the X closes the modal: false keeps it open (FEAT-070: the sticker editor asks
     // whether to discard its changes first).
     property var canClose: null

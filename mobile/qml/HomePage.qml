@@ -15,6 +15,7 @@ Page {
     id: page
     required property MapLibrary library
     signal openRequested(url url)
+    signal entryOpenRequested(string path)  // a map of the folder, by its path (FEAT-136)
     signal createRequested(string folder, string name, string variant)
     signal settingsRequested()  // FEAT-125
 
@@ -222,7 +223,7 @@ Page {
                 function open() {
                     if (row.isUp) page.library.up()
                     else if (row.isFolder) page.library.enter(row.modelData.path)
-                    else page.openRequested(row.modelData.url)
+                    else page.entryOpenRequested(row.modelData.path)
                 }
 
                 Rectangle {
@@ -444,7 +445,7 @@ Page {
             const entry = entryMenu.entry
             if (action === "open") {
                 if (entry.kind === "folder") page.library.enter(entry.path)
-                else page.openRequested(entry.url)
+                else page.entryOpenRequested(entry.path)
             } else if (action === "rename") {
                 nameDialog.ask(entry.path, entry.name)
             } else if (action === "renameMap") {
@@ -458,7 +459,7 @@ Page {
             } else if (action === "move") {
                 moveDialog.ask(entry)
             } else if (action === "export") {
-                exportSheet.openFor(entry.url)
+                exportSheet.openForEntry(entry.path)
             } else if (action === "newMap") {
                 typeSheet.openToCreate(typeSource)
             } else if (action === "newFolder") {

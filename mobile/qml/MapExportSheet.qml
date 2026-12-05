@@ -42,13 +42,15 @@ ModalDialog {
         onExported: sheet.close()
     }
 
-    function openFor(url) {
+    function openFor(url) { openWith(() => exporter.prepare(url)) }
+    function openForEntry(path) { openWith(() => exporter.prepareEntry(path)) }
+    function openWith(prepare) {
         sheet.step = "formats"
         sheet.error = ""
         sheet.gantt = false
         sheet.ganttSheets = []
         sheet.ganttChecked = false
-        if (!exporter.prepare(url)) {
+        if (!prepare()) {
             sheet.error = exporter.lastError
             sheet.step = "failed"
         }

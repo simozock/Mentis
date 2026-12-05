@@ -211,6 +211,8 @@ qt_add_library(MentisDomain STATIC
     src/filevalidation.cpp
     src/mapfolder.h
     src/mapfolder.cpp
+    src/workingcopies.h
+    src/workingcopies.cpp
     src/custompalettes.cpp
     src/performance.h
     src/performance.cpp

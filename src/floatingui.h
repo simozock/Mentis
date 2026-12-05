@@ -79,6 +79,21 @@ protected:
 // Nome usato finora nel codice e in AGENTS.md.
 using ToolbarGroupFrame = FloatingGroup;
 
+// 1 px vertical line between two parts of a group, as high as an icon (the topic bar, the sheet
+// group). The group's border tone (alpha 13) is too faint inside it: the muted icon tone at a
+// third of its opacity, from the current tone at every paint.
+class FloatingSeparator final : public QWidget {
+public:
+    FloatingSeparator(int height, int lineHeight, QWidget *parent = nullptr);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    static constexpr int kWidthPx = 5;  // 2 px each side of the line, plus the group's 2 px spacing
+    int m_lineHeight;
+};
+
 // Elenco a comparsa delle select flottanti, con lo stesso aspetto dell'elenco dei font della
 // barra di formattazione (FontListPopup in nodeitem.cpp). Prima: SheetListPopup.
 class FloatingListPopup final : public QFrame {

@@ -101,7 +101,7 @@ struct MindNode {
     bool italic = false;
     bool underline = false;
     TextCase textCase = TextCase::Nessuna;
-    TextAlign textAlign = TextAlign::Sinistra;
+    TextAlign textAlign = TextAlign::Centro;
     BranchShape branchShape = BranchShape::Auto;  // FEAT-072: lines towards its own children
     BranchEnd branchStart = BranchEnd::None;      // FEAT-023: marks on the lines towards the children
     BranchEnd branchEnd = BranchEnd::None;

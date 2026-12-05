@@ -130,11 +130,30 @@ public:
     QRectF layoutSummaryBranch(MindNode *topic, int sign);
 
     static bool childrenHidden(const MindNode *node);  // nodo non centrale chiuso
+    // FEAT-043 Justify: the box width each shown topic gets so that every level is as wide as its widest
+    // topic across the sheet, up to the hand-width cap. Only the narrower topics are listed (the widest
+    // keeps its own layout). naturalWidth: a topic's box width without justification. Shared by the
+    // desktop scene and the phone's snapshot.
+    static QHash<const MindNode *, qreal> justifiedWidths(const MindNode *root,
+                                                          const std::function<qreal(const MindNode *)> &naturalWidth);
     // FEAT-072: the lines from parent to its children, Auto resolved for the sheet's variant and type.
     BranchShape effectiveBranchShape(const MindNode *parent) const;
 
     // B7 (2026-10-13): posizioni calcolate dal layout automatico, senza spostamenti manuali.
     const QHash<MindNode *, QPointF> &autoPositions() const { return m_autoPositions; }
+    // FEAT-043 (user's decision 2026-12-02): where each laid-out topic of top's branch stands with the
+    // moves made by hand, after computeAutoPositions. A topic moved by hand keeps its distance from its
+    // parent (MindNode::manualOffset), whatever its siblings do; the others keep their automatic place
+    // relative to their parent and move along the stacking axis to clear the siblings moved by hand.
+    // top stays at its automatic place. Shared by the desktop scene and the phone's snapshot.
+    QHash<MindNode *, QPointF> placedPositions(MindNode *top) const;
+    // FEAT-043: the topic keeps its hand move (not a table cell, a summary or floating topic, nor a
+    // topic placed by a timeline or a fishbone, which only reorder).
+    bool keepsHandMove(const MindNode *node) const;
+    // FEAT-043 (user's decision 2026-11-06): a main topic or subtopic of a timeline or a fishbone, placed
+    // by the structure; dragging it only reorders it.
+    static bool laidOnAxis(const MindNode *node);
+    bool isTableCell(const MindNode *node) const;  // FEAT-028: a cell of a tree table (not its header)
     // FEAT-012: lato di ogni nodo disposto (+1 destra, -1 sinistra, 0 centrale), dal layout.
     const QHash<const MindNode *, int> &sides() const { return m_sides; }
     int sideOf(const MindNode *node) const { return m_sides.value(node, 1); }

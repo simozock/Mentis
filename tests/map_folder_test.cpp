@@ -1,6 +1,7 @@
 // FEAT-105: the Mentis folder (MapFolder): free names, reuse by content, cut copies, the fallback
-// when the chosen folder is missing or not writable.
+// when the chosen folder is missing or not writable. FEAT-136: content paths and working copies.
 #include "mapfolder.h"
+#include "workingcopies.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -8,6 +9,7 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -18,6 +20,8 @@ private slots:
     void initTestCase() {
         QCoreApplication::setOrganizationName(QStringLiteral("MentisTest"));
         QCoreApplication::setApplicationName(QStringLiteral("MentisMapFolderTest"));
+        QStandardPaths::setTestModeEnabled(true);  // the working copies out of the user's data
+        QSettings().remove(QStringLiteral("workingCopies"));
     }
     void freeNameAndFileNameForTitle();
     void bringInCopiesReusesAndNeverOverwrites();
@@ -40,12 +44,22 @@ private slots:
     void aFolderKeepsItsColour();
     void aFolderMovesIntoAnother();
     void aDeferredMoveFollowsItsMovedFolder();
+    void contentPathsAreSplitAndJoinedOnSlashes();
+    void aWorkingCopyIsWrittenBackAndReleased();
+    void aPendingWorkingCopyIsReusedAndRetried();
+    void aFailedWriteBackKeepsTheWorkingCopy();
+    void aNewMapIsWrittenFromItsWorkingCopy();
+    void aWorkingCopyFollowsItsMovedMap();
 
 private:
     static void write(const QString &path, const QByteArray &bytes) {
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(bytes);
+    }
+    static QByteArray read(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     }
 };
 
@@ -589,6 +603,136 @@ void MapFolderTest::aDeferredMoveFollowsItsMovedFolder() {
     const QList<QPair<QString, QString>> done = MapFolder::runPendingMoves();
     QCOMPARE(done.size(), 1);
     QCOMPARE(done.first().second, QDir(moved).filePath(QStringLiteral("June/Open.mentis")));
+}
+
+void MapFolderTest::contentPathsAreSplitAndJoinedOnSlashes() {
+    // The path rules of Qt's Android content engine as checked in FEAT-136 stage 1: the tree URI,
+    // then "/name" per level, the tree's own segment percent-encoded.
+    const QString tree = QStringLiteral("content://com.android.externalstorage.documents/tree/primary%3AMentis");
+    QVERIFY(MapFolder::isContentPath(tree));
+    QVERIFY(!MapFolder::isContentPath(QStringLiteral("C:/Users/Mentis")));
+    const QString exams = MapFolder::joinPath(tree + QLatin1Char('/'), QStringLiteral("Exams"));
+    QCOMPARE(exams, tree + QStringLiteral("/Exams"));
+    QCOMPARE(MapFolder::joinPath(exams, QStringLiteral("Map (2).mentis")), tree + QStringLiteral("/Exams/Map (2).mentis"));
+    QCOMPARE(MapFolder::parentPath(exams), tree);
+    QCOMPARE(MapFolder::fileNameOf(exams), QStringLiteral("Exams"));
+    QCOMPARE(MapFolder::cleanPath(exams + QStringLiteral("//")), exams);
+    QCOMPARE(MapFolder::displayName(tree), QStringLiteral("Mentis"));
+    QCOMPARE(MapFolder::displayName(QStringLiteral("content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FMaps")),
+             QStringLiteral("Maps"));
+    QCOMPARE(MapFolder::displayName(tree + QStringLiteral("/50%25 done")), QStringLiteral("50%25 done"));  // a folder's own name
+    QCOMPARE(MapFolder::moved(exams + QStringLiteral("/A.mentis"), exams, tree + QStringLiteral("/Archive")),
+             tree + QStringLiteral("/Archive/A.mentis"));
+    const MapFolder folder(tree);
+    QCOMPARE(folder.path(), tree);
+    QVERIFY(folder.contains(exams + QStringLiteral("/A.mentis")));
+    QVERIFY(!folder.contains(tree + QStringLiteral("Other/A.mentis")));
+}
+
+void MapFolderTest::aWorkingCopyIsWrittenBackAndReleased() {
+    QTemporaryDir root;
+    const QString original = root.filePath(QStringLiteral("Plan.mentis"));
+    write(original, "first");
+    const WorkingCopies::Checkout checkout = WorkingCopies::open(original);
+    QVERIFY2(!checkout.path.isEmpty(), qPrintable(checkout.error));
+    QVERIFY(checkout.path != QDir::cleanPath(original));
+    QCOMPARE(QFileInfo(checkout.path).fileName(), QStringLiteral("Plan.mentis"));  // the title stays
+    QCOMPARE(read(checkout.path), QByteArray("first"));
+    QCOMPARE(WorkingCopies::originalOf(checkout.path), QDir::cleanPath(original));
+    QCOMPARE(WorkingCopies::workingFor(original), checkout.path);
+
+    WorkingCopies::markChanged(checkout.path);
+    write(checkout.path, "second, longer");
+    QString error;
+    QVERIFY2(WorkingCopies::writeBack(checkout.path, &error), qPrintable(error));
+    QCOMPARE(read(original), QByteArray("second, longer"));
+    QVERIFY(!QFileInfo::exists(original + QStringLiteral(".saving")));
+    const QDateTime written = QFileInfo(original).lastModified();
+    QVERIFY(WorkingCopies::writeBack(checkout.path, &error));  // nothing new: the file is left alone
+    QCOMPARE(QFileInfo(original).lastModified(), written);
+    WorkingCopies::release(checkout.path);
+    QVERIFY(!QFileInfo::exists(checkout.path));
+    QVERIFY(WorkingCopies::workingFor(original).isEmpty());
+    QVERIFY(WorkingCopies::retryPending().isEmpty());
+}
+
+void MapFolderTest::aPendingWorkingCopyIsReusedAndRetried() {
+    // The app killed between an autosave and its write-back: the working copy is newer than the
+    // folder's file, so opening the map again takes it, and the next start writes it back.
+    QTemporaryDir root;
+    const QString original = root.filePath(QStringLiteral("Killed.mentis"));
+    write(original, "old");
+    const QString working = WorkingCopies::open(original).path;
+    QVERIFY(!working.isEmpty());
+    WorkingCopies::markChanged(working);
+    write(working, "saved, not written back");
+    WorkingCopies::release(working);  // pending: kept
+    QVERIFY(QFileInfo::exists(working));
+    QCOMPARE(WorkingCopies::open(original).path, working);
+    QCOMPARE(read(working), QByteArray("saved, not written back"));
+    QVERIFY(WorkingCopies::retryPending().isEmpty());
+    QCOMPARE(read(original), QByteArray("saved, not written back"));
+    QVERIFY(!QFileInfo::exists(working));
+    // Not pending: opened again from the folder's file.
+    const QString again = WorkingCopies::open(original).path;
+    write(again, "changed without markChanged");
+    QCOMPARE(read(WorkingCopies::open(original).path), QByteArray("saved, not written back"));
+    WorkingCopies::forgetOriginal(original);
+}
+
+void MapFolderTest::aFailedWriteBackKeepsTheWorkingCopy() {
+    QTemporaryDir root;
+    const QString folder = root.filePath(QStringLiteral("Gone"));
+    QVERIFY(QDir().mkpath(folder));
+    const QString original = QDir(folder).filePath(QStringLiteral("Lost.mentis"));
+    write(original, "before");
+    const QString working = WorkingCopies::open(original).path;
+    WorkingCopies::markChanged(working);
+    write(working, "after");
+    QVERIFY(QDir(folder).removeRecursively());  // the folder removed, or its permission revoked
+    QString error;
+    QVERIFY(!WorkingCopies::writeBack(working, &error));
+    QVERIFY(error.contains(QStringLiteral("Lost.mentis")));
+    WorkingCopies::release(working);
+    QCOMPARE(read(working), QByteArray("after"));
+    QCOMPARE(WorkingCopies::retryPending().size(), 1);
+    QVERIFY(QFileInfo::exists(working));
+    QVERIFY(QDir().mkpath(folder));  // back: the next retry writes it
+    QVERIFY(WorkingCopies::retryPending().isEmpty());
+    QCOMPARE(read(original), QByteArray("after"));
+}
+
+void MapFolderTest::aNewMapIsWrittenFromItsWorkingCopy() {
+    QTemporaryDir root;
+    const QString original = root.filePath(QStringLiteral("New.mentis"));
+    const WorkingCopies::Checkout checkout = WorkingCopies::create(original);
+    QVERIFY(!checkout.path.isEmpty());
+    QVERIFY(!QFileInfo::exists(original));
+    write(checkout.path, "new map");
+    QString error;
+    QVERIFY2(WorkingCopies::writeBack(checkout.path, &error), qPrintable(error));
+    QCOMPARE(read(original), QByteArray("new map"));
+    WorkingCopies::release(checkout.path);
+    QVERIFY(!QFileInfo::exists(checkout.path));
+}
+
+void MapFolderTest::aWorkingCopyFollowsItsMovedMap() {
+    QTemporaryDir root;
+    const MapFolder folder(root.path());
+    QString error;
+    const QString exams = folder.createFolder(QString(), QStringLiteral("Exams"), &error);
+    const QString original = QDir::cleanPath(root.filePath(QStringLiteral("Moved.mentis")));
+    write(original, "map");
+    const QString working = WorkingCopies::open(original).path;
+    WorkingCopies::markChanged(working);
+    const MapFolder::Move move = folder.moveMap(original, exams);
+    QVERIFY2(move.error.isEmpty(), qPrintable(move.error));
+    QCOMPARE(WorkingCopies::originalOf(working), move.path);
+    QVERIFY(WorkingCopies::workingFor(original).isEmpty());
+    // A deleted map takes its working copy with it.
+    QVERIFY2(folder.removeMap(move.path, &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(working));
+    QVERIFY(WorkingCopies::originalOf(working).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(MapFolderTest)

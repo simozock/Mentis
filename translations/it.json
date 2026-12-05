@@ -437,6 +437,8 @@
     "Not now": "Non ora",
     "Start the tour": "Inizia il tour",
     "Show me": "Mostrami",
+    "The **top bar** has more commands: relationship, summary, boundary.\n**Insert** adds images, notes, links, formulas and more.": "La **barra in alto** ha altri comandi: relazione, sommario, bordo.\n**Inserisci** aggiunge immagini, note, collegamenti, formule e altro.",
+    "A document can hold many **sheets**:\n- pick one here, **+** adds one\n- drag a sheet in the list to reorder it\n- the buttons next to it rename, duplicate or delete it": "Un documento può avere molti **fogli**:\n- scegline uno qui, **+** ne aggiunge uno\n- trascina un foglio nell'elenco per riordinarlo\n- i pulsanti accanto lo rinominano, duplicano o eliminano",
     "Report a bug": "Segnala un bug",
     "Hi, I'm Mentis, your study brain!\nShall I show you around? It takes **two minutes**.": "Ciao, sono Mentis, il tuo cervello da studio!\nVuoi che ti mostri come funziona? Ci vogliono **due minuti**.",
     "Your first time in the **Gantt**!\nShall I show you what is where? It takes a minute.": "È la prima volta nel **Gantt**!\nVuoi che ti mostri dove si trova ogni cosa? Ci vuole un minuto.",
@@ -448,13 +450,11 @@
     "A selected topic has a **small bar** above it: relationship, link, image, note, checkbox, sticker, format painter.\n- **+** beside it: a subtopic\n- **+** below it: a topic at the same level": "Un argomento selezionato ha sopra una **piccola barra**: relazione, collegamento, immagine, nota, casella, adesivo, copia formato.\n- **+** accanto: un sottoargomento\n- **+** sotto: un argomento allo stesso livello",
     "Double-click a title and **select some words**: a bar appears with bold, italic, colour and more, just for them.": "Fai doppio clic su un titolo e **seleziona qualche parola**: appare una barra con grassetto, corsivo, colore e altro, solo per quelle.",
     "**Drag** a topic:\n- onto empty space to place it\n- onto another topic to move it there": "**Trascina** un argomento:\n- in un punto vuoto per collocarlo\n- su un altro argomento per spostarlo lì",
-    "The **top bar** has the same commands: sibling, subtopic, relationship, summary, boundary.\n**Insert** adds images, notes, links, formulas and more.": "La **barra in alto** ha gli stessi comandi: stesso livello, sottoargomento, relazione, sommario, bordo.\n**Inserisci** aggiunge immagini, note, collegamenti, formule e altro.",
     "The **side panel** has three pages:\n- **Style**: the selected topics\n- **Pitch**: how they look on the slides\n- **Map**: structure, colour theme, background": "Il **pannello laterale** ha tre pagine:\n- **Stile**: gli argomenti selezionati\n- **Pitch**: come appaiono nelle slide\n- **Mappa**: struttura, tema colore, sfondo",
     "Try it: **click a topic** (the arrow shows one), then pick another colour on **Style**.": "Prova: **fai clic su un argomento** (la freccia ne indica uno), poi scegli un altro colore in **Stile**.",
     "**Markers and Stickers**: click a topic, then a marker or a sticker to add it.\n- Markers: priority, progress, flags\n- **New collection**: your own stickers\n- Right-click a sticker to edit it\nThe lit button shows or hides this panel.": "**Marcatori e Adesivi**: fai clic su un argomento, poi su un marcatore o un adesivo per metterlo.\n- Marcatori: priorità, avanzamento, bandierine\n- **Nuova raccolta**: i tuoi adesivi\n- Clic destro su un adesivo per modificarlo\nIl pulsante illuminato mostra o nasconde questo pannello.",
     "**Present** (`F5`) turns the map into slides, one branch at a time.\nThe **Pitch** page decides how each topic looks.": "**Presenta** (`F5`) trasforma la mappa in slide, un ramo alla volta.\nLa pagina **Pitch** decide come appare ogni argomento.",
     "**Focus mode** hides the bars and leaves just the map; `Esc` brings everything back.\n**?** opens the manual.": "La **modalità concentrazione** nasconde le barre e lascia solo la mappa; `Esc` riporta tutto.\n**?** apre il manuale.",
-    "A document can hold many **sheets**:\n- pick one here, **+** adds one\n- drag a sheet in the list to reorder it\n- right-click to rename, duplicate or delete": "Un documento può avere molti **fogli**:\n- scegline uno qui, **+** ne aggiunge uno\n- trascina un foglio nell'elenco per riordinarlo\n- clic destro per rinominare, duplicare o eliminare",
     "The same topics in three **views**:\n- **Mind map**\n- **Outliner**: a list\n- **Gantt**: a plan in time\n**Next** shows you the other two.": "Gli stessi argomenti in tre **viste**:\n- **Mappa mentale**\n- **Outliner**: un elenco\n- **Gantt**: un piano nel tempo\n**Avanti** ti mostra le altre due.",
     "Back on the map. Mentis **saves as you go**: this button shows the state, `Ctrl+S` saves now.": "Di nuovo sulla mappa. Mentis **salva mentre lavori**: questo pulsante mostra lo stato, `Ctrl+S` salva subito.",
     "There is more to discover:\n- map types and styles\n- **Settings** and each panel's options\n- connecting your **AI agent**\nFound a bug? Please report it: it helps a lot!": "C'è ancora molto da scoprire:\n- tipi di mappa e stili\n- le **Impostazioni** e le opzioni di ogni pannello\n- collegare il tuo **agente IA**\nHai trovato un bug? Segnalalo per favore: aiuta molto!",
@@ -464,7 +464,7 @@
     "Up here:\n- one level in, one level out\n- **+** adds content: text, formula, image, note, sticker, marker, file, label, checkbox": "Qui in alto:\n- un livello a destra, un livello a sinistra\n- **+** aggiunge contenuto: testo, formula, immagine, nota, adesivo, marcatore, file, etichetta, casella",
     "**Select some words** while you write: a bar offers bold, italic, strikethrough, underline and highlight.\nMarkdown works too.": "**Seleziona qualche parola** mentre scrivi: una barra offre grassetto, corsivo, barrato, sottolineato ed evidenziato.\nFunziona anche il Markdown.",
     "- Drag a row by its **six dots** to move its branch\n- Click a **bullet** to fold its subtopics\n- Right-click a row to copy, duplicate or delete it": "- Trascina una riga dai **sei puntini** per spostare il suo ramo\n- Fai clic sul **pallino** per chiudere i sottoargomenti\n- Clic destro su una riga per copiarla, duplicarla o eliminarla",
-    "These buttons switch to the **mind map** and the **Gantt**.": "Questi pulsanti passano alla **mappa mentale** e al **Gantt**.",
+    "This select switches to the **mind map** and the **Gantt**.": "Questa select passa alla **mappa mentale** e al **Gantt**.",
     "That's the outliner! Press `F1` here for its manual.": "Ecco l'outliner! Premi `F1` qui per il suo manuale.",
     "The **Gantt** is the sheet as a plan: tasks on the left, their bars on a timeline.\nEach task is a topic of the map.": "Il **Gantt** è il foglio come piano: le attività a sinistra, le loro barre su una linea del tempo.\nOgni attività è un argomento della mappa.",
     "Here:\n- **Add task** (`Enter`) and **Add subtask**\n- **Level up** / **Level down** (`Shift+Tab` / `Tab`)\n- **Link in a chain**: dependencies of the selected tasks\n- **Go to today**": "Qui:\n- **Aggiungi attività** (`Invio`) e **Aggiungi sottoattività**\n- **Livello su** / **Livello giù** (`Maiusc+Tab` / `Tab`)\n- **Collega in catena**: dipendenze delle attività selezionate\n- **Vai a oggi**",
@@ -908,9 +908,8 @@
   },
   "Main": {
     "Mentis folder": "Cartella Mentis",
-    "Mentis keeps your maps in the Mentis folder of the internal storage, where every file manager finds them. To create it, Android asks you to allow access to all files.": "Mentis tiene le mappe nella cartella Mentis della memoria interna, dove ogni file manager le trova. Per crearla Android chiede di consentire l'accesso a tutti i file.",
-    "Not now": "Non ora",
-    "Allow": "Consenti",
+    "Mentis keeps your maps in a folder you choose, where every file manager finds them. Choose the Mentis folder, or create it.": "Mentis tiene le mappe in una cartella scelta da te, dove ogni file manager le trova. Scegli la cartella Mentis o creala.",
+    "Choose folder": "Scegli la cartella",
     "Save failed": "Salvataggio non riuscito",
     "The latest changes have not been saved. Close anyway?": "Le ultime modifiche non sono state salvate. Vuoi chiudere comunque?",
     "Close": "Chiudi"
@@ -959,8 +958,6 @@
     "Main menu": "Menu principale",
     "Open the library": "Apri la libreria",
     "Mind map": "Mappa mentale",
-    "Add sibling; with no selection, adds to the main topic": "Aggiungi fratello; senza selezione aggiunge al nodo principale",
-    "Add a child to the selected node": "Aggiungi figlio al nodo selezionato",
     "Create a relationship; with no selection, creates a floating node": "Crea una relazione; senza selezione crea un nodo flottante",
     "Add a summary to the selected node": "Aggiungi un sommario al nodo selezionato",
     "Draw a dashed boundary around the selected nodes": "Crea un confine tratteggiato intorno ai nodi selezionati",
@@ -1261,6 +1258,7 @@
     "Map added to the Mentis folder": "Mappa aggiunta alla cartella Mentis",
     "Mentis folder": "Cartella Mentis",
     "Link…": "Collegamento…",
+    "Switch view": "Cambia vista",
     "Back": "Indietro",
     "New folder": "Nuova cartella",
     "No maps in this folder yet.": "Ancora nessuna mappa in questa cartella.",
@@ -1427,6 +1425,7 @@
     "Mind map": "Mappa mentale",
     "Show contents": "Mostra contenuti",
     "Gantt": "Gantt",
+    "Map": "Mappa",
     "Open program or script?": "Aprire un programma o uno script?",
     "\"%1\" is a program or a script: it can change your computer. Open it only if you trust where it comes from.": "\"%1\" è un programma o uno script: può modificare il computer. Aprilo solo se ti fidi della sua provenienza.",
     "Open": "Apri",
@@ -1436,7 +1435,6 @@
     "Copy the selected topics": "Copia gli argomenti selezionati",
     "Copy the topic": "Copia l'argomento",
     "Paste under the topic": "Incolla sotto l'argomento",
-    "Relationship": "Relazione",
     "Boundary": "Bordo",
     "Add a boundary around the selected topics": "Aggiungi un confine intorno agli argomenti selezionati",
     "Add a boundary around the topic": "Aggiungi un confine intorno all'argomento",
@@ -2140,6 +2138,7 @@
   },
   "SettingsPage": {
     "Press a key…": "Premi un tasto…",
+    "Not chosen: the maps are in the app's own folder.": "Non scelta: le mappe sono nella cartella dell'app.",
     "Tap a field, then press the keys on a hardware keyboard. Changes apply immediately.": "Tocca un campo, poi premi i tasti su una tastiera fisica. Le modifiche valgono subito."
   },
   "SheetMenu": {
@@ -2501,6 +2500,13 @@
   "VariantPicker": {
     "White background": "Sfondo bianco",
     "Background %1": "Sfondo %1"
+  },
+  "WorkingCopies": {
+    "The map %1 is not in the Mentis folder yet: %2": "La mappa %1 non è ancora nella cartella Mentis: %2",
+    "The map cannot be read: %1": "La mappa non si può leggere: %1",
+    "the copy is incomplete": "la copia è incompleta",
+    "the old file cannot be replaced": "il vecchio file non si può sostituire",
+    "the file cannot be renamed": "il file non si può rinominare"
   },
   "main": {
     "Save a deterministic screenshot of the Home and quit.": "Salva una schermata deterministica della Home e termina.",

@@ -6,6 +6,7 @@
 #include "latexrenderer.h"
 #include "mindmapmodel.h"
 #include "mindmapscene.h"
+#include "mindmapview.h"
 #include "stickers.h"
 #include "nodeshape.h"
 #include "nodesketch.h"
@@ -131,7 +132,7 @@ NodeItem::NodeItem(MindNode *node, QGraphicsItem *parent) : QGraphicsObject(pare
     FormulaText::installRendering();  // FEAT-096: the core measures formulas through it
     m_geometry.beforeChange = [this] { prepareGeometryChange(); };
     setFlags(ItemIsSelectable | ItemSendsGeometryChanges | ItemIsFocusable);
-    setFlag(ItemIsMovable, !summaryTopicOf(node));  // FEAT-052: a summary topic and its branch follow the bracket
+    setFlag(ItemIsMovable, movesByHand());
     setAcceptHoverEvents(true);  // cursore a I sopra il titolo
     setPos(node->position);
     // Prima: m_image.load(node->imagePath) leggeva il file a piena risoluzione a ogni
@@ -1303,10 +1304,7 @@ void NodeItem::paint(QPainter *p, const QStyleOptionGraphicsItem *option, QWidge
             // Richiesta 2026-10-13: righe allineate a sinistra (prima centrate una per una).
             // FEAT-022: centro e destra spostano il blocco dentro il riquadro, che puo' essere piu'
             // largo del testo (larghezza scelta a mano o minima), con lo stesso margine.
-            const qreal inset = textLeftInset(textBox.width(), width, padX());
-            qreal left = textBox.left() + inset;
-            if (m_node->textAlign == TextAlign::Centro) left = textBox.center().x() - width / 2;
-            else if (m_node->textAlign == TextAlign::Destra) left = textBox.right() - inset - width;
+            const qreal left = m_geometry.plainTextLeft(textBox, width);
             // Senza Qt::TextDontClip drawText taglia ai bordi il testo che non ci sta (una parola
             // lunghissima senza spazi). Il ritaglio serve solo in quel caso.
             const bool clip = !target.contains(QRectF(left, target.y() + yoff, width, height));
@@ -1518,8 +1516,15 @@ void NodeItem::paint(QPainter *p, const QStyleOptionGraphicsItem *option, QWidge
     }
 }
 
+bool NodeItem::movesByHand() const {
+    // FEAT-052: a summary topic and its branch follow the bracket. The central topic scrolls the
+    // view instead, so it does not move either when dragged along with other selected topics.
+    return m_node->parent && !summaryTopicOf(m_node);
+}
+
 void NodeItem::mousePressEvent(QGraphicsSceneMouseEvent *event) {
     m_ignoreDragUntilRelease = false;  // un rilascio perso (es. focus a un'altra finestra) non blocca i trascinamenti dopo
+    if (std::exchange(m_panningView, false) && event->widget()) event->widget()->unsetCursor();  // same for a lost release
     if (m_reordering) {  // FEAT-015: rilascio perso, come sopra; l'anteprima sparisce senza modifiche
         m_reordering = false;
         setDragFade(false);
@@ -1681,6 +1686,22 @@ void NodeItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event) {
         event->accept();
         return;
     }
+    // The central topic never moves: dragging it scrolls the view, with or without balance
+    // (user's decision 2026-12-05).
+    if (!m_node->parent && (event->buttons() & Qt::LeftButton)) {
+        if (!m_panningView) {
+            m_panningView = true;
+            m_lastPanScreenPos = m_pressScreenPos;
+            if (event->widget()) event->widget()->setCursor(Qt::ClosedHandCursor);
+        }
+        // Updated before scrolling: the view replays the last mouse move after a scroll, and that
+        // replay must find nothing left to scroll.
+        const QPoint delta = (event->screenPos() - std::exchange(m_lastPanScreenPos, event->screenPos())).toPoint();
+        if (auto *view = event->widget() ? qobject_cast<MindMapView *>(event->widget()->parentWidget()) : nullptr)
+            view->scrollByPixels(-delta);
+        event->accept();
+        return;
+    }
     // FEAT-015: con il bilanciamento attivo il nodo resta al suo posto; la scena mostra l'anteprima e
     // la destinazione sotto il mouse.
     if (!m_reordering && !m_dragFaded && (event->buttons() & Qt::LeftButton) && (flags() & ItemIsMovable) && reorderDrag && reorderDrag(this)) {
@@ -1695,6 +1716,7 @@ void NodeItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event) {
     // Primo movimento con il tasto sinistro premuto: inizia il trascinamento del nodo.
     if (!m_dragFaded && (event->buttons() & Qt::LeftButton) && (flags() & ItemIsMovable)) setDragFade(true);
     QGraphicsObject::mouseMoveEvent(event);
+    if (m_dragFaded && m_node->floating) emit floatingMoved(this, event->scenePos());
 }
 
 bool NodeItem::cancelReorder() {
@@ -1885,7 +1907,7 @@ void NodeItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event) {
         const int zone = imageDropZoneAt(event->pos());
         prepareGeometryChange();
         m_draggingImage = false;
-        setFlag(ItemIsMovable, !summaryTopicOf(m_node));
+        setFlag(ItemIsMovable, movesByHand());
         if (zone >= 0 && !m_node->title.trimmed().isEmpty()) {
             m_node->imagePlacement = static_cast<MindNode::ImagePlacement>(zone);
             emit imagePlacementChanged(this);
@@ -1903,6 +1925,14 @@ void NodeItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event) {
         m_resizeSide = 0;
         event->accept();
         if (std::abs(textRect().width() - m_resizeStartWidth) >= 0.5) emit resizeFinished(this);
+        return;
+    }
+    if (m_panningView) {  // the central topic scrolled the view: no move, no history step
+        m_panningView = false;
+        m_wasDragged = false;
+        m_pressOnText = false;
+        if (event->widget()) event->widget()->unsetCursor();
+        event->accept();
         return;
     }
     if (m_reordering) {  // FEAT-015
@@ -2324,7 +2354,7 @@ void NodeItem::finishEditing(bool commit) {
     // a click elsewhere keeps its own focus.
     if (editorHadFocus && isSelected()) setFocus(Qt::OtherFocusReason);
     setZValue(restingZ());  // back to the branch's place in the stacking order (FEAT-057)
-    setFlag(ItemIsMovable, !summaryTopicOf(m_node));
+    setFlag(ItemIsMovable, movesByHand());
     update();
     emit editingResized(this);
     // Testo invariato: resta il titolo di prima. BUG-020 (2026-10-20): anche vuoto si conferma, come

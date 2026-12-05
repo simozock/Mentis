@@ -626,6 +626,14 @@ Page {
         }
         // User's request 2026-11-22: on a large landscape page Outliner, Gantt and Present are icons
         // here, checked while their view is shown; below it rows of the map menu.
+        // User's request 2026-11-28: with the outliner or the Gantt shown, a "Map" text button is
+        // always in the group, so the way back never hides in the map menu.
+        GroupButton {
+            objectName: "mapViewButton"
+            shown: page.otherView
+            text: qsTr("Map")
+            onClicked: page.showOutliner(false)  // also hides the Gantt
+        }
         // The desktop's other views (user's request 2026-11-13).
         GroupButton {
             // FEAT-121: the desktop's Outliner / Mind map toggle (m_outlineToggle).
@@ -685,7 +693,9 @@ Page {
             objectName: "panelButton"
             shown: !page.outlinerShown  // user's request 2026-11-17: the outliner has no side panel
             // The Gantt's panel opens at the left: the desktop's Gantt icon, the narrow part at the left.
-            icon.source: page.ganttShown ? "qrc:/assets/hugeicons/panel-left.svg" : "qrc:/assets/hugeicons/panel.svg"
+            // The map's panel opens from the bottom in portrait: the narrow part at the bottom (user's request 2026-12-05).
+            icon.source: page.ganttShown ? "qrc:/assets/hugeicons/panel-left.svg"
+                : page.panelLandscape ? "qrc:/assets/hugeicons/panel.svg" : "qrc:/assets/hugeicons/panel-bottom.svg"
             text: qsTr("Show/hide side panel")
             checkable: true
             checked: page.panelOpen
@@ -995,7 +1005,8 @@ Page {
     // (TopicTools, FEAT-072 F3) in their order. With a relationship selected (FEAT-110) only Rename
     // (its label) and Delete. The bar changes with the selection (user's request 2026-11-12): with
     // nothing selected the bar is hidden (user's request 2026-11-13). FEAT-118: first the actions on the topic (Select more,
-    // Rename, Delete, Copy, Paste, Format painter or Paste style), then the adding tools; when they do
+    // Rename, Delete, Copy, Paste), then the adding tools; 2026-12-05: Relationship and Format
+    // painter or Paste style before them all, behind a line, as on the desktop; when they do
     // not all fit on one row, they all go under the "+" at the end.
     FloatingGroup {
         id: topicBar
@@ -1020,6 +1031,72 @@ Page {
         readonly property bool none: !topic && !page.map.multiSelect && page.map.selectedRelationId === "" && page.map.selectedBoundaryId === ""
         readonly property bool many: page.map.multiSelect
         readonly property bool anyInSelection: many && page.map.selectedIds.length > 0
+        GroupButton {
+            objectName: "relationButton"
+            visible: topicBar.single
+            icon.source: "qrc:/assets/hugeicons/relation.svg"
+            text: qsTr("Create a relationship between two topics (double tap: keep it on)")
+            checked: page.map.relationTool
+            // FEAT-110, as the format painter: a tap arms it from the topic or turns it off; a
+            // second tap within the double tap time keeps it on.
+            property double lastTap: 0
+            onClicked: {
+                const now = Date.now()
+                if (page.map.relationTool && !page.map.relationToolKept && now - lastTap < Qt.styleHints.mouseDoubleClickInterval)
+                    page.map.startRelation(true)
+                else if (page.map.relationTool) page.map.stopRelation()
+                else page.map.startRelation(false)
+                lastTap = now
+            }
+            onDoubleClicked: page.map.startRelation(true)
+        }
+        GroupButton {
+            objectName: "formatPainterButton"
+            visible: topicBar.single
+            icon.source: "qrc:/assets/hugeicons/format-painter.svg"
+            text: qsTr("Format painter (double tap: keep it on)")
+            // Not checkable: the map's state sets it, a tap does not toggle it on its own.
+            checked: page.map.formatPainter
+            // A tap arms it with the topic's style, or disarms it; a second tap within the double tap
+            // time keeps it on (FEAT-085). A touch double tap comes as two clicks, a mouse one as a
+            // click and doubleClicked.
+            property double lastTap: 0
+            onClicked: {
+                const now = Date.now()
+                if (page.map.formatPainter && !page.map.formatPainterSticky && now - lastTap < Qt.styleHints.mouseDoubleClickInterval)
+                    page.map.startFormatPainter(true)
+                else if (page.map.formatPainter) page.map.stopFormatPainter()
+                else page.map.startFormatPainter(false)
+                lastTap = now
+            }
+            onDoubleClicked: page.map.startFormatPainter(true)
+        }
+        GroupButton {
+            // FEAT-111: the copied style (Copy style, or the format painter's last start topic) on
+            // every selected topic, one Undo step.
+            objectName: "pasteStyleButton"
+            visible: page.map.multiSelect
+            icon.source: "qrc:/assets/hugeicons/format-painter.svg"
+            text: qsTr("Paste the copied style on the selected topics")
+            enabled: page.map.canPasteStyle && topicBar.anyInSelection
+            onClicked: page.map.pasteStyle()
+        }
+        // User's request 2026-12-05, as the desktop's TopicTools: the tools that act beyond the topic
+        // (Relationship, Format painter or Paste style) on the left, a 1 px line, then the rest. The
+        // line is 16 px high, Theme.textSecondary at 35%, 4 px clear of each visible button.
+        Item {
+            objectName: "topicBarSeparator"
+            visible: topicBar.single || topicBar.many
+            width: 7
+            height: Theme.touchTarget
+            Rectangle {
+                x: 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: Theme.smallIconSize
+                color: Qt.rgba(0x6b / 255, 0x72 / 255, 0x80 / 255, 0.35)
+            }
+        }
         GroupButton {
             objectName: "selectMoreButton"
             visible: (topicBar.topic && !topicBar.picture) || topicBar.many
@@ -1066,58 +1143,6 @@ Page {
             icon.source: "qrc:/assets/hugeicons/paste.svg"
             text: qsTr("Paste under the topic")
             onClicked: page.map.pasteBranches()
-        }
-        GroupButton {
-            // FEAT-111: the copied style (Copy style, or the format painter's last start topic) on
-            // every selected topic, one Undo step.
-            objectName: "pasteStyleButton"
-            visible: page.map.multiSelect
-            icon.source: "qrc:/assets/hugeicons/format-painter.svg"
-            text: qsTr("Paste the copied style on the selected topics")
-            enabled: page.map.canPasteStyle && topicBar.anyInSelection
-            onClicked: page.map.pasteStyle()
-        }
-        GroupButton {
-            objectName: "formatPainterButton"
-            visible: topicBar.single
-            icon.source: "qrc:/assets/hugeicons/format-painter.svg"
-            text: qsTr("Format painter (double tap: keep it on)")
-            // Not checkable: the map's state sets it, a tap does not toggle it on its own.
-            checked: page.map.formatPainter
-            // A tap arms it with the topic's style, or disarms it; a second tap within the double tap
-            // time keeps it on (FEAT-085). A touch double tap comes as two clicks, a mouse one as a
-            // click and doubleClicked.
-            property double lastTap: 0
-            onClicked: {
-                const now = Date.now()
-                if (page.map.formatPainter && !page.map.formatPainterSticky && now - lastTap < Qt.styleHints.mouseDoubleClickInterval)
-                    page.map.startFormatPainter(true)
-                else if (page.map.formatPainter) page.map.stopFormatPainter()
-                else page.map.startFormatPainter(false)
-                lastTap = now
-            }
-            onDoubleClicked: page.map.startFormatPainter(true)
-        }
-        GroupButton {
-            objectName: "relationButton"
-            adding: true
-            menuText: qsTr("Relationship")
-            shown: topicBar.single
-            icon.source: "qrc:/assets/hugeicons/relation.svg"
-            text: qsTr("Create a relationship between two topics (double tap: keep it on)")
-            checked: page.map.relationTool
-            // FEAT-110, as the format painter below: a tap arms it from the topic or turns it off; a
-            // second tap within the double tap time keeps it on.
-            property double lastTap: 0
-            onClicked: {
-                const now = Date.now()
-                if (page.map.relationTool && !page.map.relationToolKept && now - lastTap < Qt.styleHints.mouseDoubleClickInterval)
-                    page.map.startRelation(true)
-                else if (page.map.relationTool) page.map.stopRelation()
-                else page.map.startRelation(false)
-                lastTap = now
-            }
-            onDoubleClicked: page.map.startRelation(true)
         }
         GroupButton {
             objectName: "boundaryButton"  // FEAT-115, the desktop's Insert > Boundary
@@ -1230,7 +1255,7 @@ Page {
             text: qsTr("Add a marker or a sticker to the topic")
             onClicked: { page.map.stopFormatPainter(); stickerPicker.openOn(true) }  // on Marker, as the desktop's panel
         }
-        // FEAT-118: the adding tools that do not fit; checked while one of them is (Relationship armed).
+        // FEAT-118: the adding tools that do not fit; checked while one of them is (none since Relationship left them, 2026-12-05).
         GroupButton {
             id: addToolsButton
             objectName: "addToolsButton"
@@ -1452,6 +1477,14 @@ Page {
         Keys.onEnterPressed: page.endEdit()
         // FEAT-116: a hardware keyboard's Undo and Redo pass over the formulas' picture steps.
         Keys.onPressed: event => {
+            // Add child's key (Tab) keeps the title as typed and adds a child of this topic, its
+            // title in editing, so Tab Tab makes a chain (user 2026-11-28); a label takes no tab.
+            if (!page.editingLabel && keyCommands.sequences("addChild").includes(keyCommands.recorded(event.key, event.modifiers))) {
+                event.accepted = true
+                page.endEdit()
+                page.addAndName(() => page.map.addChild())
+                return
+            }
             const redo = event.matches(StandardKey.Redo)
             if (!formulas || !(redo || event.matches(StandardKey.Undo))) return
             event.accepted = true
@@ -1652,7 +1685,13 @@ Page {
     component ArrowCommand: KeyCommand {
         required property int key
         inOutliner: true
-        onActivated: if (page.outlinerShown) outliner.selectRow(key); else if (page.map.selectNeighbour(key)) canvas.revealSelected()
+        inGantt: key === Qt.Key_Up || key === Qt.Key_Down  // the task above or below
+        inMultiSelect: true  // FEAT-126: they end Select more
+        onActivated: {
+            if (page.outlinerShown) outliner.selectRow(key)
+            else if (page.ganttShown) ganttView.selectRow(key)
+            else if (page.map.selectNeighbour(key)) canvas.revealSelected()
+        }
     }
     ArrowCommand { command: "mapSelectLeft"; key: Qt.Key_Left }
     ArrowCommand { command: "mapSelectRight"; key: Qt.Key_Right }

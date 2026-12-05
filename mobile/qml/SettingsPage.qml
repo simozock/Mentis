@@ -4,11 +4,14 @@ import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Mentis.Mobile
 
-// FEAT-125: the phone's Settings, opened from the Home; one section, Shortcuts: the desktop's list
-// (FEAT-041) for the commands the phone runs with a hardware keyboard. Dark as the Home. A key field
-// tapped records the next key; a key used by another command asks, as the desktop's page.
+// FEAT-125: the phone's Settings, opened from the Home. Shortcuts: the desktop's list (FEAT-041) for
+// the commands the phone runs with a hardware keyboard. Dark as the Home. A key field tapped records
+// the next key; a key used by another command asks, as the desktop's page. FEAT-136, on Android
+// first: the Mentis folder, chosen again with the system picker (FEAT-105 decision 5).
 Page {
     id: page
+    property MapLibrary mapLibrary: null
+    property StorageAccess folderPicker: null
     signal backRequested()
     readonly property bool covered: Overlay.overlay ? Overlay.overlay.children.length > 0 : false
     property string recordingId: ""
@@ -176,6 +179,36 @@ Page {
             x: 4 * Theme.grid
             width: flick.width - 8 * Theme.grid
             spacing: 2 * Theme.grid
+
+            Column {
+                width: parent.width
+                spacing: 2 * Theme.grid
+                visible: Qt.platform.os === "android" && page.folderPicker !== null
+                Label {
+                    text: qsTranslate("Main", "Mentis folder")
+                    color: Theme.darkText
+                    font.pixelSize: Theme.largeSize
+                    font.bold: true
+                }
+                RowLayout {
+                    width: parent.width
+                    spacing: 2 * Theme.grid
+                    Label {
+                        objectName: "mentisFolderName"
+                        Layout.fillWidth: true
+                        text: page.folderPicker && !page.folderPicker.needed && page.mapLibrary ? page.mapLibrary.folderName
+                                                                                               : qsTr("Not chosen: the maps are in the app's own folder.")
+                        wrapMode: Text.Wrap
+                        color: Theme.darkText
+                        font.pixelSize: Theme.bodySize
+                    }
+                    DarkButton {
+                        objectName: "mentisFolderChoose"
+                        text: qsTranslate("Main", "Choose folder")
+                        onClicked: page.folderPicker.request()
+                    }
+                }
+            }
 
             Label {
                 text: qsTranslate("SettingsDialog", "Shortcuts")

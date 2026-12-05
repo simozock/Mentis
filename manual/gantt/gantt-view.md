@@ -8,7 +8,7 @@ The sheet as a plan: a table of tasks on the left, their bars on a timeline on t
 
 ## Open the Gantt view
 
-Click **Gantt** at the bottom right or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>. **Mind map** or **Outliner** goes back.
+Choose **Gantt** in the view list at the top left, next to Home, or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>. Choose **Mind map** or **Outliner** there to go back.
 
 Or: **Main menu** › **View** › **Gantt**.
 

@@ -968,7 +968,7 @@ Nodes build(const MapSnapshot &snapshot, QQuickWindow *window, const MindNode *w
                 height = line.y() + line.ascent() + line.descent();
                 width = std::max(width, line.naturalTextWidth());
             }
-            const qreal left = textBox.center().x() - width / 2;
+            const qreal left = geometry.plainTextLeft(textBox, width);  // as NodeItem::paint (was always centred)
             const qreal top = textBox.center().y() - height / 2;
             const qreal factor = node->textAlign == TextAlign::Centro ? 0.5 : node->textAlign == TextAlign::Destra ? 1.0 : 0.0;
             textNode();
@@ -1222,7 +1222,7 @@ void paint(QPainter *painter, const MapSnapshot &snapshot, qreal imageScale) {
                 height = line.y() + line.ascent() + line.descent();
                 width = std::max(width, line.naturalTextWidth());
             }
-            const qreal left = textBox.center().x() - width / 2;
+            const qreal left = geometry.plainTextLeft(textBox, width);
             const qreal top = textBox.center().y() - height / 2;
             const qreal factor = node->textAlign == TextAlign::Centro ? 0.5 : node->textAlign == TextAlign::Destra ? 1.0 : 0.0;
             for (int i = 0; i < layout->lineCount(); ++i) {

@@ -824,10 +824,13 @@ namespace {
 
 // FEAT-052: the selected topics grouped by parent and side (sideOf: +1 right, -1 left), in the order
 // of their first selected topic; each group is its run of siblings, first to last. Left out: the
-// central topic, summary topics and topics selected with an ancestor (BUG-024).
-QList<QList<MindNode *>> siblingRuns(const QList<MindNode *> &nodes, const std::function<int(const MindNode *)> &sideOf) {
+// central topic, summary topics and topics selected with an ancestor (BUG-024). A floating topic has
+// no siblings: with floatingAlone each one is a run of its own (boundaries), else it is left out.
+QList<QList<MindNode *>> siblingRuns(const QList<MindNode *> &nodes, const std::function<int(const MindNode *)> &sideOf,
+                                     bool floatingAlone = false) {
     struct Group { MindNode *parent; int side; int first; int last; };
     QList<Group> groups;
+    QList<QList<MindNode *>> floating;
     const auto ancestorSelected = [&nodes](const MindNode *node) {
         for (const MindNode *up = node->parent; up; up = up->parent)
             if (nodes.contains(const_cast<MindNode *>(up)) && up->parent) return true;
@@ -835,6 +838,10 @@ QList<QList<MindNode *>> siblingRuns(const QList<MindNode *> &nodes, const std::
     };
     for (MindNode *node : nodes) {
         if (!node || !node->parent || node->summaryTopic || ancestorSelected(node)) continue;
+        if (node->floating) {
+            if (floatingAlone) floating.append({node});
+            continue;
+        }
         const int side = sideOf ? sideOf(node) : 1;
         const auto &siblings = node->parent->children;
         const int row = int(std::find_if(siblings.cbegin(), siblings.cend(), [node](const auto &c) { return c.get() == node; }) - siblings.cbegin());
@@ -853,7 +860,7 @@ QList<QList<MindNode *>> siblingRuns(const QList<MindNode *> &nodes, const std::
         }
         if (!run.isEmpty()) runs.append(run);
     }
-    return runs;
+    return runs + floating;
 }
 
 QStringList idsOf(const QList<MindNode *> &nodes) {
@@ -921,11 +928,18 @@ bool Document::moveNode(MindNode *node, MindNode *newParent, int row, int side, 
     const MindNode::Side oldSide = node->side;
     // FEAT-052 point 8: a main topic taken to the other side leaves its boundary's run.
     const bool crossed = node->parent == root && newParent == root && side != 0 && fromSide != 0 && side != fromSide;
+    // FEAT-058: a floating topic dropped on a topic (or on the central topic, with a side) joins the map.
+    const bool attached = node->floating && (newParent != root || side != 0);
     const bool moved = m_model->moveNode(node, newParent, row, crossed);
     if (!moved && (node->parent != newParent || side == 0)) return false;  // ciclo o stesso posto
     if (newParent != root) node->side = MindNode::Side::Auto;
     else if (side != 0) node->side = side > 0 ? MindNode::Side::Right : MindNode::Side::Left;
-    if (!moved && node->side == oldSide) return false;
+    if (attached) {
+        node->floating = false;
+        node->manualOffset = {};
+        node->stackOrder = 0;
+    }
+    if (!moved && !attached && node->side == oldSide) return false;
     if (!moved && crossed) m_model->refitBoundaries({node}, {node});  // same row, the other side
     markChanged();
     return true;
@@ -1146,10 +1160,28 @@ bool Document::editTitle(MindNode *node, const QString &title, const QString &ht
 
 bool Document::placeTopics(const QList<TopicPlacement> &placements) {
     if (placements.isEmpty()) return false;
+    QSet<const MindNode *> placedHere;
+    for (const TopicPlacement &placement : placements) placedHere.insert(placement.node);
     for (const TopicPlacement &placement : placements) {
         if (!placement.node) continue;
         placement.node->position = placement.position;
         if (!placement.node->floating) placement.node->manualOffset = placement.manualOffset;
+        if (placement.side != 0 && !placement.node->floating && placement.node->parent && !placement.node->parent->parent) {
+            placement.node->side = placement.side > 0 ? MindNode::Side::Right : MindNode::Side::Left;
+            // FEAT-043: the branch is mirrored on its new side, the topics moved by hand in it too
+            // (across the vertical axis; across the horizontal one in an org chart, above and below).
+            // A topic placed in the same drop keeps the offset it was dropped with, with its branch.
+            const bool alongY = MapStructure::typeOf(m_model->root()) == MapStructure::Type::OrgChart;
+            const std::function<void(MindNode *)> mirror = [&](MindNode *at) {
+                for (const auto &child : at->children) {
+                    if (child->floating || placedHere.contains(child.get())) continue;
+                    if (alongY) child->manualOffset.ry() *= -1;
+                    else child->manualOffset.rx() *= -1;
+                    mirror(child.get());
+                }
+            };
+            mirror(placement.node);
+        }
     }
     markChanged();
     return true;
@@ -1681,7 +1713,7 @@ bool Document::removeSummaries(const QStringList &ids) {
 
 QStringList Document::addBoundaries(const QList<MindNode *> &nodes, const std::function<int(const MindNode *)> &sideOf) {
     QStringList created;
-    for (const QList<MindNode *> &run : siblingRuns(nodes, sideOf)) {
+    for (const QList<MindNode *> &run : siblingRuns(nodes, sideOf, true)) {
         if (MapStructure::insideTreeTable(run.front())) continue;  // FEAT-028: it would cover the neighbouring cells
         Boundary boundary;
         boundary.id = QUuid::createUuid().toString(QUuid::WithoutBraces);

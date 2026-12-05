@@ -19,6 +19,7 @@
 #include "slowtests.h"
 #include "topictools.h"
 #include "tour.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -188,9 +189,7 @@ NodeItem *NodeOperationsTest::itemFor(const MindNode *node) const {
 }
 
 void NodeOperationsTest::showOutliner(bool on) {
-    for (auto *button : m_window->findChildren<QPushButton *>()) {
-        if (button->text() == (on ? QStringLiteral("Outliner") : QStringLiteral("Mind map"))) { button->click(); break; }
-    }
+    chooseView(&*m_window, on ? QStringLiteral("Outliner") : QStringLiteral("Mind map"));
     QApplication::processEvents();
     m_tree = nullptr;
     if (!on) return;

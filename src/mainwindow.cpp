@@ -125,6 +125,7 @@
 #include <QTableWidget>
 #include <QToolBar>
 #include <QToolButton>
+#include <QSpacerItem>
 #include <QTimer>
 #include <QLocale>
 #include <QFileSystemWatcher>
@@ -3059,16 +3060,20 @@ QWidget *MainWindow::createEditorPage() {
 
     auto *home = new QToolButton; home->setIcon(QIcon(":/assets/hugeicons/home.svg")); home->setToolTip(tr("Open the library"));
     connect(home, &QToolButton::clicked, this, [this] { if (maybeSave()) showHome(); }); row->addWidget(home);
-    auto *mapTitle = new QLabel(tr("Mind map")); mapTitle->setStyleSheet("color:#202630;font-size:14px;font-weight:600;padding-left:8px;");
-    mapTitle->setProperty("windowDragArea", true); mapTitle->installEventFilter(this); row->addWidget(mapTitle);
+    // The middle groups centred on the bar, not on the room the sides leave (user, 2026-12-05): the
+    // narrower side gets a spacer as wide as the difference (balanceTopBar).
+    m_topBarLeftBalance = new QSpacerItem(0, 0, QSizePolicy::Preferred, QSizePolicy::Minimum);
+    row->addSpacerItem(m_topBarLeftBalance);
     row->addStretch();
 
     auto addTool = [this, row](const QString &iconPath, const QString &tooltip, const QString &actionId) {
         auto *button = new QToolButton; button->setIcon(QIcon(iconPath)); button->setToolTip(tooltip);
         connect(button, &QToolButton::clicked, m_actions[actionId], &QAction::trigger); row->addWidget(button); return button;
     };
-    auto *siblingButton = addTool(":/assets/hugeicons/sibling.svg", tr("Add sibling; with no selection, adds to the main topic"), "addSibling");
-    auto *childButton = addTool(":/assets/hugeicons/child.svg", tr("Add a child to the selected node"), "addChild");
+    // Sibling and child buttons commented out, not hidden, so the bar's space is shared again
+    // (user, 2026-12-05). The commands stay on the topic's knobs, the menus and the keys.
+    // auto *siblingButton = addTool(":/assets/hugeicons/sibling.svg", tr("Add sibling; with no selection, adds to the main topic"), "addSibling");
+    // auto *childButton = addTool(":/assets/hugeicons/child.svg", tr("Add a child to the selected node"), "addChild");
     auto *relation = new QToolButton; relation->setIcon(QIcon(":/assets/hugeicons/relation.svg")); relation->setToolTip(tr("Create a relationship; with no selection, creates a floating node")); connect(relation, &QToolButton::clicked, this, &MainWindow::beginRelation); row->addWidget(relation);
     auto *summary = new QToolButton; summary->setIcon(QIcon(":/assets/hugeicons/summary.svg")); summary->setToolTip(tr("Add a summary to the selected node")); connect(summary, &QToolButton::clicked, this, &MainWindow::addSummary); row->addWidget(summary);
     auto *boundary = new QToolButton; boundary->setIcon(QIcon(":/assets/hugeicons/boundary.svg")); boundary->setToolTip(tr("Draw a dashed boundary around the selected nodes")); connect(boundary, &QToolButton::clicked, this, &MainWindow::addBoundary); row->addWidget(boundary);
@@ -3139,8 +3144,19 @@ QWidget *MainWindow::createEditorPage() {
     buildMainMenu(m_mainMenu);  // FEAT-072 F1: after the map "+" menu, whose items go in Insert
     outlineAdd->setMenu(outlineAddMenu); row->addWidget(outlineAdd);
     row->addStretch();
+    m_topBarRightBalance = new QSpacerItem(0, 0, QSizePolicy::Preferred, QSizePolicy::Minimum);
+    row->addSpacerItem(m_topBarRightBalance);
     auto *fit = addTool(":/assets/hugeicons/fit.svg", tr("Fit to window"), "fit");
-    // FEAT-087: its own group, shown in every view (the view group is the map's).
+    // FEAT-092: the manual's page of the place the user is in, alone in the group that held "Fit to
+    // window" (every view; user, 2026-12-05).
+    auto *helpButton = new QToolButton;
+    helpButton->setObjectName(QStringLiteral("HelpButton"));
+    helpButton->setIcon(QIcon(QStringLiteral(":/assets/hugeicons/help.svg")));
+    helpButton->setToolTip(tr("User manual (F1)"));
+    connect(helpButton, &QToolButton::clicked, this, [this] { showManual(helpPage()); });
+    row->insertWidget(row->indexOf(fit), helpButton);
+    // FEAT-087: Fit to window, Focus mode and Present share a group shown in every view; Fit and
+    // Present only on the map (user, 2026-12-05).
     m_focusButton = new QToolButton;
     m_focusButton->setObjectName(QStringLiteral("FocusModeToggle"));
     m_focusButton->setIcon(QIcon(":/assets/hugeicons/focus.svg"));
@@ -3148,13 +3164,6 @@ QWidget *MainWindow::createEditorPage() {
     m_focusButton->setCheckable(true);
     connect(m_focusButton, &QToolButton::clicked, this, [this] { setFocusMode(!m_focusMode); });
     row->insertWidget(row->indexOf(fit) + 1, m_focusButton);
-    // FEAT-092: the manual's page of the place the user is in, in the same group (every view).
-    auto *helpButton = new QToolButton;
-    helpButton->setObjectName(QStringLiteral("HelpButton"));
-    helpButton->setIcon(QIcon(QStringLiteral(":/assets/hugeicons/help.svg")));
-    helpButton->setToolTip(tr("User manual (F1)"));
-    connect(helpButton, &QToolButton::clicked, this, [this] { showManual(helpPage()); });
-    row->insertWidget(row->indexOf(m_focusButton) + 1, helpButton);
 
     auto *style = new QToolButton; style->setIcon(QIcon(":/assets/hugeicons/panel.svg")); style->setToolTip(tr("Show/hide side panel"));
     // Acceso a pannello aperto (FloatingUi::Tone::checkedFill).
@@ -3169,12 +3178,13 @@ QWidget *MainWindow::createEditorPage() {
     iconsToggle->setObjectName(QStringLiteral("IconPanelToggle"));
     iconsToggle->setCheckable(true);
     connect(iconsToggle, &QToolButton::clicked, this, [this] { toggleDockPage(1); });
-    // FEAT-063: Present, first on the left of the group (user's decision 2026-10-26).
+    // FEAT-063: Present, last in the focus mode group (user, 2026-12-05).
     auto *present = new QToolButton; present->setIcon(QIcon(":/assets/hugeicons/present.svg"));
     present->setToolTip(tr("Present (F5)"));
     present->setObjectName(QStringLiteral("PresentButton"));
     connect(present, &QToolButton::clicked, this, &MainWindow::presentPitch);
-    row->addWidget(present); row->addWidget(iconsToggle); row->addWidget(style);
+    row->insertWidget(row->indexOf(m_focusButton) + 1, present);
+    row->addWidget(iconsToggle); row->addWidget(style);
     auto makeGroup = [top, row](const QList<QToolButton *> &buttons) {
         const int insertionIndex = row->indexOf(buttons.first());
         auto *group = new ToolbarGroupFrame(top);
@@ -3183,30 +3193,23 @@ QWidget *MainWindow::createEditorPage() {
         row->insertWidget(insertionIndex, group, 0, Qt::AlignVCenter);
         return static_cast<QWidget *>(group);
     };
+    // The view select joins this group further down (user, 2026-12-05).
     hamburger->setObjectName("PlainToolButton"); auto *navigationGroup = makeGroup({home});
-    // Il titolo resta nel gruppo di navigazione. Lo stato testuale e' stato sostituito
-    // dal pulsante di salvataggio flottante richiesto, per non occupare spazio orizzontale.
-    row->removeWidget(mapTitle);
-    mapTitle->setObjectName("MapTitle"); mapTitle->setStyleSheet(QString());
-    auto *titleBox = new QWidget; titleBox->setStyleSheet("background:transparent;");
-    auto *titleBoxLayout = new QVBoxLayout(titleBox); titleBoxLayout->setContentsMargins(8, 0, 12, 0); titleBoxLayout->setSpacing(0);
-    titleBoxLayout->addStretch(); titleBoxLayout->addWidget(mapTitle); titleBoxLayout->addStretch();
-    static_cast<QHBoxLayout *>(navigationGroup->layout())->addWidget(titleBox);
 
+    // Placed in the bottom-left corner, after the sheets group (createEditorPage's bottom part).
     m_saveStateButton = new QToolButton;
     m_saveStateButton->setObjectName("SaveStateButton");
+    FloatingUi::setupIconButton(m_saveStateButton);
     connect(m_saveStateButton, &QToolButton::clicked, m_actions["save"], &QAction::trigger);
-    row->insertWidget(row->indexOf(navigationGroup) + 1, m_saveStateButton);
-    auto *saveStateGroup = makeGroup({m_saveStateButton});
-    Q_UNUSED(saveStateGroup);
     updateMapSubtitle();
-    auto *topicGroup = makeGroup({siblingButton, childButton});
+    // auto *topicGroup = makeGroup({siblingButton, childButton});
     auto *structureGroup = makeGroup({relation, summary, boundary, insert});
     auto *outlineGroup = makeGroup({indentRight, indentLeft, outlineAdd});
-    auto *viewGroup = makeGroup({fit});
-    makeGroup({m_focusButton, helpButton});
-    auto *panelGroup = makeGroup({present, iconsToggle, style});
-    m_mapToolbarButtons = {topicGroup, structureGroup, viewGroup, panelGroup};
+    makeGroup({helpButton});
+    makeGroup({fit, m_focusButton, present});
+    auto *panelGroup = makeGroup({iconsToggle, style});
+    // Fit and Present are hidden inside their group outside the map view.
+    m_mapToolbarButtons = {/* topicGroup, */ structureGroup, panelGroup, fit, present};
     m_outlineToolbarButtons = {outlineGroup};
     outlineGroup->hide();
     // Gantt: the top bar's middle group, in the order panel, resources, critical path, baseline
@@ -3348,12 +3351,6 @@ QWidget *MainWindow::createEditorPage() {
         m_zoomCombo->addItem(QString::number(zoom) + "%", zoom);
     m_zoomCombo->setCurrentText("100%");
     m_zoomCombo->setToolTip(tr("Ctrl+wheel: zoom"));
-    m_outlineToggle = new QPushButton(tr("Outliner"), bottomBar);
-    m_ganttToggle = new QPushButton(tr("Gantt"), bottomBar);
-    for (QPushButton *button : {m_outlineToggle, m_ganttToggle}) {
-        button->setFlat(true);
-        button->setFocusPolicy(Qt::NoFocus);
-    }
     // FEAT-075: time scale of the Gantt chart, next to the zoom (FEAT-078).
     m_ganttScale = new FloatingSelect(bottomBar);
     m_ganttScale->setObjectName(QStringLiteral("ganttScale"));
@@ -3378,8 +3375,6 @@ QWidget *MainWindow::createEditorPage() {
     bottomBar->addWidget(m_nodeCountLabel);
     bottomBar->addWidget(m_zoomCombo);
     bottomBar->addWidget(m_ganttScale);
-    bottomBar->addWidget(m_outlineToggle);
-    bottomBar->addWidget(m_ganttToggle);
     connect(statusBar(), &QStatusBar::messageChanged, hintLabel, [hintLabel](const QString &message) {
         hintLabel->setText(message); hintLabel->setVisible(!message.isEmpty());
     });
@@ -3404,14 +3399,6 @@ QWidget *MainWindow::createEditorPage() {
         const QSignalBlocker blocker(m_zoomCombo);
         m_zoomCombo->setCurrentText(QString::number(percent) + "%");
     });
-    // The two buttons show the views not shown (FEAT-075): on the map Outliner and Gantt, on the
-    // outliner Mind map and Gantt, on the Gantt Mind map and Outliner.
-    connect(m_outlineToggle, &QPushButton::clicked, this, [this] {
-        setWorkspaceView(workspaceView() == WorkspaceView::Map ? WorkspaceView::Outline : WorkspaceView::Map);
-    });
-    connect(m_ganttToggle, &QPushButton::clicked, this, [this] {
-        setWorkspaceView(workspaceView() == WorkspaceView::Gantt ? WorkspaceView::Outline : WorkspaceView::Gantt);
-    });
     updateBottomBar();
     auto *bottomInset = new QWidget(page);
     bottomInset->setStyleSheet("background:transparent;");
@@ -3422,8 +3409,35 @@ QWidget *MainWindow::createEditorPage() {
     bottomInsetLayout->addWidget(bottomBar);
     layout->addWidget(bottomInset, 0, 0, Qt::AlignRight | Qt::AlignBottom);
 
+    // The sheet's view, in the top bar's navigation group after Home (user, 2026-12-05; it
+    // replaces the two view buttons of the bottom-right group, FEAT-075).
+    auto *viewBar = static_cast<FloatingGroup *>(navigationGroup);
+    m_viewSelect = new FloatingSelect(viewBar);
+    m_viewSelect->setObjectName(QStringLiteral("viewSelect"));
+    m_viewSelect->addItem(tr("Mind map"), int(WorkspaceView::Map));
+    m_viewSelect->addItem(tr("Outliner"), int(WorkspaceView::Outline));
+    m_viewSelect->addItem(tr("Gantt"), int(WorkspaceView::Gantt));
+    m_viewSelect->setToolTip(tr("Switch view"));
+    // As wide as its longest name plus the chevron, at the chosen text size (FEAT-035 part B).
+    const auto fitViewSelect = [this] {
+        QFont font = m_viewSelect->font();
+        font.setPixelSize(UiTheme::fontPx(14));
+        font.setWeight(QFont::DemiBold);
+        const QFontMetrics metrics(font);
+        int text = 0;
+        for (int i = 0; i < m_viewSelect->count(); ++i) text = std::max(text, metrics.horizontalAdvance(m_viewSelect->itemText(i)));
+        m_viewSelect->setFixedWidth(text + 2 * FloatingUi::kTextPaddingX + 4 + FloatingUi::kChevronSize);
+    };
+    fitViewSelect();
+    connect(UiTheme::AppearanceNotifier::instance(), &UiTheme::AppearanceNotifier::changed, m_viewSelect, fitViewSelect);
+    viewBar->addWidget(m_viewSelect);
+    connect(m_viewSelect, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index >= 0) setWorkspaceView(WorkspaceView(m_viewSelect->itemData(index).toInt()));
+    });
+
     // Stesso gruppo della barra in alto (ToolbarGroupFrame: bianco, raggio 10, padding 4,
     // 2 px tra i controlli, ombra leggera disegnata a mano senza effetti con buffer).
+    // Back in the bottom-left corner (user, 2026-12-05).
     auto *sheetBar = new FloatingGroup(page);
     sheetBar->setObjectName("SheetBar");
     m_sheetCombo = new FloatingSelect(sheetBar);
@@ -3435,39 +3449,48 @@ QWidget *MainWindow::createEditorPage() {
     addSheetButton->setIcon(QIcon(":/assets/hugeicons/plus.svg"));
     addSheetButton->setToolTip(tr("Add sheet"));
     FloatingUi::setupIconButton(addSheetButton);
+    // FEAT-004: rename, duplicate and delete the active sheet next to the select, then a vertical
+    // line and the + (user, 2026-12-05; before, a right-click menu on the select).
+    const auto sheetTool = [sheetBar](const char *name, const QString &icon, const QString &tip) {
+        auto *button = new QToolButton(sheetBar);
+        button->setObjectName(QLatin1String(name));
+        button->setIcon(QIcon(icon));
+        button->setToolTip(tip);
+        FloatingUi::setupIconButton(button);
+        return button;
+    };
+    QToolButton *renameSheetButton = sheetTool("RenameSheetButton", QStringLiteral(":/assets/hugeicons/pen.svg"), tr("Rename sheet…"));
+    QToolButton *duplicateSheetButton = sheetTool("DuplicateSheetButton", QStringLiteral(":/assets/hugeicons/copy.svg"), tr("Duplicate sheet"));
+    m_deleteSheetButton = sheetTool("DeleteSheetButton", QStringLiteral(":/assets/hugeicons/delete.svg"), tr("Delete sheet"));
     sheetBar->addWidget(m_sheetCombo);
+    sheetBar->addWidget(renameSheetButton);
+    sheetBar->addWidget(duplicateSheetButton);
+    sheetBar->addWidget(m_deleteSheetButton);
+    sheetBar->addWidget(new FloatingSeparator(FloatingUi::kControlSize, FloatingUi::kIconSize, sheetBar));
     sheetBar->addWidget(addSheetButton);
+    connect(renameSheetButton, &QToolButton::clicked, this, &MainWindow::renameSheet);
+    connect(duplicateSheetButton, &QToolButton::clicked, this, &MainWindow::duplicateSheet);
+    connect(m_deleteSheetButton, &QToolButton::clicked, this, &MainWindow::deleteSheet);
     connect(m_sheetCombo, QOverload<int>::of(&QComboBox::activated), this, &MainWindow::switchSheet);
     connect(m_sheetCombo, &QComboBox::currentTextChanged, this, [this](const QString &text) {
         if (m_sheetCombo) m_sheetCombo->setToolTip(text);
     });
     connect(addSheetButton, &QToolButton::clicked, this, &MainWindow::addSheet);
-    // FEAT-004: right-click on the select, as a sheet tab menu.
-    m_sheetCombo->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_sheetCombo, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QMenu menu(this);
-        menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
-        menu.setAttribute(Qt::WA_TranslucentBackground);
-        menu.setStyleSheet(UiTheme::qss(m_outlineAddMenu->styleSheet() +
-                           " QMenu::item:disabled{color:#6b7280;} QMenu::item{padding-left:12px;}"));
-        QAction *rename = menu.addAction(tr("Rename sheet…"));
-        QAction *duplicate = menu.addAction(tr("Duplicate sheet"));
-        QAction *remove = menu.addAction(tr("Delete sheet"));
-        remove->setEnabled(m_document->sheets().size() > 1);
-        QAction *chosen = menu.exec(m_sheetCombo->mapToGlobal(pos));
-        if (chosen == rename) renameSheet();
-        else if (chosen == duplicate) duplicateSheet();
-        else if (chosen == remove) deleteSheet();
-    });
     if (auto *select = dynamic_cast<FloatingSelect *>(m_sheetCombo))
         select->reordered = [this](int from, int to) { m_document->moveSheet(from, to); };  // FEAT-004
     auto *sheetInset = new QWidget(page);
     sheetInset->setStyleSheet("background:transparent;");
-    auto *sheetInsetLayout = new QVBoxLayout(sheetInset);
+    auto *sheetInsetLayout = new QHBoxLayout(sheetInset);
     // Il riquadro bianco resta a 16 px dai bordi: si tolgono i margini riservati all'ombra.
     sheetInsetLayout->setContentsMargins(16 - ToolbarGroupFrame::kShadowSide, 0, 0,
                                          16 - ToolbarGroupFrame::kShadowBottom);
-    sheetInsetLayout->addWidget(sheetBar);
+    sheetInsetLayout->setSpacing(8);  // the top bar's gap between groups
+    sheetInsetLayout->addWidget(sheetBar, 0, Qt::AlignBottom);
+    // Save state: its own one-button group to the right of the sheets (user, 2026-12-05).
+    auto *saveStateGroup = new FloatingGroup(sheetInset);
+    saveStateGroup->setObjectName(QStringLiteral("SaveStateGroup"));
+    saveStateGroup->addWidget(m_saveStateButton);
+    sheetInsetLayout->addWidget(saveStateGroup, 0, Qt::AlignBottom);
     layout->addWidget(sheetInset, 0, 0, Qt::AlignLeft | Qt::AlignBottom);
     syncSheetSelect();
     layout->addWidget(top, 0, 0, Qt::AlignTop);
@@ -4920,7 +4943,13 @@ void MainWindow::ensureInspector() {
 
 // FEAT-052: nothing under or beside a summary topic yet (Tab and Enter do nothing on it).
 void MainWindow::addChild() { showCreatedNode(m_document->addChild(m_scene->selectedNode())); }
-void MainWindow::addSibling() { showCreatedNode(m_document->addSibling(m_scene->selectedNode())); }
+void MainWindow::addSibling() {
+    // FEAT-058 (user's decision 2026-12-05): a floating topic has no siblings on the map: Enter after its
+    // title only confirms it and leaves it selected, it no longer adds a main topic to the central one.
+    MindNode *selected = m_scene->selectedNode();
+    if (selected && selected->floating) return;
+    showCreatedNode(m_document->addSibling(selected));
+}
 
 // A topic added at the edge of the view would appear beyond it: the map scrolls just enough to
 // show it with the 24 px grid margin (as revealNode), and does not move when it is already visible.
@@ -5187,6 +5216,7 @@ void MainWindow::syncSheetSelect() {
         m_sheetCombo->addItem(sheet.name, sheet.id);
         m_sheetCombo->setItemData(m_sheetCombo->count() - 1, sheet.name, Qt::ToolTipRole);
     }
+    if (m_deleteSheetButton) m_deleteSheetButton->setEnabled(m_document->sheets().size() > 1);  // the last sheet stays
     const int current = m_document->currentSheet();
     m_sheetCombo->setCurrentIndex(current);
     if (current >= 0 && current < m_document->sheets().size()) m_sheetCombo->setToolTip(m_document->sheets()[current].name);
@@ -6268,8 +6298,10 @@ void MainWindow::setWorkspaceView(WorkspaceView view) {
     for (auto *button : m_mapToolbarButtons) button->setVisible(view == WorkspaceView::Map);
     for (auto *button : m_outlineToolbarButtons) button->setVisible(outline);
     for (const auto &id : {"addChild", "addSibling", "edit", "editAtEnd", "remove", "image"}) m_actions[id]->setEnabled(view == WorkspaceView::Map);
-    if (m_outlineToggle) m_outlineToggle->setText(view == WorkspaceView::Map ? tr("Outliner") : tr("Mind map"));
-    if (m_ganttToggle) m_ganttToggle->setText(gantt ? tr("Outliner") : tr("Gantt"));
+    if (m_viewSelect) {
+        const QSignalBlocker blocker(m_viewSelect);
+        m_viewSelect->setCurrentIndex(m_viewSelect->findData(int(view)));
+    }
     // Ogni pagina ha il proprio zoom: il selettore mostra quello della pagina visibile; il Gantt ha
     // anche la sua scala dei tempi (FEAT-078).
     if (m_zoomCombo) {
@@ -6456,8 +6488,8 @@ GuidedTour *MainWindow::tour() {
         if (name == QLatin1String("siblingKnob")) return m_topicTools ? m_topicTools->siblingKnob() : nullptr;
         if (name == QLatin1String("help")) return findChild<QToolButton *>(QStringLiteral("HelpButton"));
         if (name == QLatin1String("addSheet")) return findChild<QToolButton *>(QStringLiteral("AddSheetButton"));
-        if (name == QLatin1String("topicGroup")) return toolbarGroup(m_mapToolbarButtons, 0);
-        if (name == QLatin1String("structureGroup")) return toolbarGroup(m_mapToolbarButtons, 1);
+        // topicGroup: commented out with its buttons (2026-12-05).
+        if (name == QLatin1String("structureGroup")) return toolbarGroup(m_mapToolbarButtons, 0);
         if (name == QLatin1String("panel")) return findChild<QToolButton *>(QStringLiteral("PanelToggle"));
         if (name == QLatin1String("panelPages") || name == QLatin1String("sidePanel") || name == QLatin1String("iconPanel")) ensureInspector();
         if (name == QLatin1String("panelPages")) return m_sidePanel ? m_sidePanel->selector() : nullptr;
@@ -6467,8 +6499,7 @@ GuidedTour *MainWindow::tour() {
         if (name == QLatin1String("present")) return findChild<QToolButton *>(QStringLiteral("PresentButton"));
         if (name == QLatin1String("focusGroup")) return m_focusButton ? m_focusButton->parentWidget() : nullptr;
         if (name == QLatin1String("sheets")) return m_sheetCombo ? m_sheetCombo->parentWidget() : nullptr;
-        if (name == QLatin1String("outlineToggle")) return m_outlineToggle;
-        if (name == QLatin1String("ganttToggle")) return m_ganttToggle;
+        if (name == QLatin1String("viewSelect")) return m_viewSelect;
         if (name == QLatin1String("save")) return m_saveStateButton;
         if (name == QLatin1String("outline")) return m_outlinePage;
         if (name == QLatin1String("outlineGroup")) return toolbarGroup(m_outlineToolbarButtons, 0);
@@ -7650,7 +7681,7 @@ void MainWindow::showNodeMenu(MindNode *node, const QPoint &screenPos) {
     menu.addSeparator();
     add(tr("Add child"), "addChild", [this](MindNode *) { addChild(); });
     if (!summary) {
-        add(tr("Add sibling"), "addSibling", [this](MindNode *) { addSibling(); }, !isRoot);
+        add(tr("Add sibling"), "addSibling", [this](MindNode *) { addSibling(); }, !isRoot && !node->floating);
         add(tr("Topic before"), "topicBefore", [this](MindNode *) { addTopicBefore(); }, !isRoot && !node->floating);  // FEAT-086
         add(tr("Parent topic"), "parentTopic", [this](MindNode *) { addParentTopic(); }, !isRoot && !node->floating);
     }
@@ -7848,6 +7879,34 @@ void MainWindow::updateMapSubtitle() {
     FloatingUi::retint(m_saveStateButton);  // tono dei gruppi (sfondi scuri: icona chiara)
 }
 
+// The sides of the top bar sit at its edges, so their widths do not depend on the balance spacers;
+// the narrower side's spacer takes the difference and the stretches then centre the middle groups.
+// With no room left the spacers shrink (Preferred) and the middle only stays between the sides.
+void MainWindow::balanceTopBar() {
+    QWidget *const bar = m_topBarLayout ? m_topBarLayout->parentWidget() : nullptr;
+    if (!bar) return;
+    int left = 0, right = bar->width();
+    enum { Left, Middle, Right } side = Left;
+    for (int i = 0; i < m_topBarLayout->count(); ++i) {
+        QLayoutItem *const item = m_topBarLayout->itemAt(i);
+        if (item == m_topBarLeftBalance) side = Middle;
+        else if (item == m_topBarRightBalance) side = Right;
+        if (!item->widget() || item->isEmpty()) continue;
+        const QRect box = item->widget()->geometry();
+        if (side == Left) left = std::max(left, box.right() + 1);
+        else if (side == Right) right = std::min(right, box.left());
+    }
+    const int difference = left - (bar->width() - right);
+    const auto resize = [](QSpacerItem *spacer, int width) {
+        if (spacer->sizeHint().width() == width) return false;
+        spacer->changeSize(width, 0, QSizePolicy::Preferred, QSizePolicy::Minimum);
+        return true;
+    };
+    const bool changedLeft = resize(m_topBarLeftBalance, std::max(0, -difference));
+    const bool changedRight = resize(m_topBarRightBalance, std::max(0, difference));
+    if (changedLeft || changedRight) m_topBarLayout->invalidate();
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     // FEAT-105: a map card of the Mentis folder page dragged onto a folder card or a path bar level;
     // FEAT-107 decision 8: a folder card too, and onto "..", or Back.
@@ -8006,7 +8065,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
         QGraphicsItem *focus = m_scene->focusItem();
         const bool editing = focus && !qgraphicsitem_cast<NodeItem *>(focus);
         // FEAT-126: the mapAdd keys (Ctrl+arrows) add the topic that way to the selection, as a
-        // Ctrl+click, going on from the topic reached last (the focused one).
+        // Ctrl+click, going on from the topic reached last (the focused one). The plain arrows with
+        // several selected drop the others and go on from that topic alone.
         struct Move { const char *id; Qt::Key key; bool add; };
         const Move moves[] = {{"mapSelectLeft", Qt::Key_Left, false}, {"mapSelectRight", Qt::Key_Right, false},
                               {"mapSelectUp", Qt::Key_Up, false},     {"mapSelectDown", Qt::Key_Down, false},
@@ -8017,13 +8077,15 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
             const QList<MindNode *> selected = m_scene->selectedNodes();
             auto *focused = qgraphicsitem_cast<NodeItem *>(focus);
             MindNode *from = selected.size() == 1 ? selected.front() : (selected.isEmpty() ? m_model->root() : nullptr);
-            if (add && selected.size() > 1 && focused && selected.contains(focused->node())) from = focused->node();
+            if (selected.size() > 1 && focused && selected.contains(focused->node())) from = focused->node();
             if (MindNode *to = m_scene->neighbour(from, key)) {
                 if (add && !selected.isEmpty()) m_scene->addToSelection(to);
                 else m_scene->selectNode(to);
                 m_view->ensureVisible(m_scene->nodeSceneRect(to), 24, 24);
             } else if (selected.isEmpty()) {
                 m_scene->selectNode(m_model->root());
+            } else if (!add && from && selected.size() > 1) {
+                m_scene->selectNode(from);
             }
             return true;  // la vista non scorre con le frecce
         }
@@ -8116,6 +8178,12 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
             });
             return true;
         }
+    }
+    if (m_topBarLayout && watched == m_topBarLayout->parentWidget()
+        && (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize) && !m_topBarBalancePending) {
+        // After the layout has placed the sides: their widths are read from the geometry.
+        m_topBarBalancePending = true;
+        QTimer::singleShot(0, this, [this] { m_topBarBalancePending = false; balanceTopBar(); });
     }
     if (watched->property("windowDragArea").toBool()) {
         if (event->type() == QEvent::MouseButtonDblClick) {

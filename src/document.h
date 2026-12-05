@@ -181,14 +181,16 @@ public:
     // fromSide: the side the node is drawn on before the move (+1 right, -1 left, 0 unknown); a main
     // topic moved to the other side leaves its boundary's run (FEAT-052 point 8).
     bool moveNode(MindNode *node, MindNode *newParent, int row, int side, int fromSide = 0);
-    // FEAT-096 stage 3: topics dragged on the map, each with where it ends and its distance from the
-    // automatic place (MindNode::manualOffset, kept by the layout; a floating topic keeps only the
-    // position). The front end may have moved them already while dragging. Opens the history step
-    // without closing it (it closes after the mouse is released). False for an empty list.
+    // FEAT-096 stage 3: topics dragged on the map, each with where it ends and its distance from its
+    // parent (MindNode::manualOffset, kept by the layout, FEAT-043; a floating topic keeps only the
+    // position). side: +1 or -1 for a main topic that takes that side (Right/Left), 0 = as it is.
+    // The front end may have moved them already while dragging. Opens the history step without
+    // closing it (it closes after the mouse is released). False for an empty list.
     struct TopicPlacement {
         MindNode *node = nullptr;
         QPointF position;
         QPointF manualOffset;
+        int side = 0;
     };
     bool placeTopics(const QList<TopicPlacement> &placements);
     // FEAT-052 point 8: MindMapModel::refitBoundaries after topics were placed by hand, all at once;

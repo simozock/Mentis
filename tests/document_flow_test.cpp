@@ -12,6 +12,7 @@
 #include "mindmapscene.h"
 #include "performance.h"
 #include "uitheme.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -65,6 +66,7 @@ private slots:
     void renameSheetFromTheMenu();
     void duplicateSheetFromTheMenu();
     void reorderSheetsByDragging();
+    void sheetButtonsSitNextToTheSelect();
     void openingAnotherFileKeepsTheCurrentOneIfItFails();
     void newAndOutsideMapsGoToTheMentisFolder();
     void homeShowsTheMentisFolderLikeAFileManager();
@@ -72,6 +74,7 @@ private slots:
     // as soon as something needs them; closing hides the window before the closing save.
     void sidePanelAndGanttAreBuiltAfterTheFirstFrame();
     void sidePanelAndGanttAreBuiltWhenFirstNeeded();
+    void topBarMiddleGroupIsCentredOnTheBar();
     void closingHidesTheWindowBeforeSaving();
     // Misura (solo con MENTIS_TIMING=1): apertura, Ctrl+S e Ctrl+Z su 10.000 nodi, per
     // confrontare i tempi prima e dopo ogni tappa (criterio: nessun peggioramento oltre il 5%).
@@ -138,6 +141,23 @@ void DocumentFlowTest::sidePanelAndGanttAreBuiltAfterTheFirstFrame() {
     QVERIFY(!window.findChild<GanttView *>()->isVisible());
 }
 
+// The middle group sits at the centre of the top bar, not of the room the two sides leave
+// (user, 2026-12-05); the right side is wider than the left one.
+void DocumentFlowTest::topBarMiddleGroupIsCentredOnTheBar() {
+    MainWindow window;
+    window.resize(1400, 900);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    qobject_cast<QStackedWidget *>(window.centralWidget())->setCurrentIndex(1);  // the editor
+    QWidget *top = window.findChild<QWidget *>(QStringLiteral("EditorTopBar"));
+    QVERIFY(top);
+    QWidget *middle = nullptr;
+    for (QToolButton *button : top->findChildren<QToolButton *>())
+        if (button->toolTip() == QStringLiteral("Draw a dashed boundary around the selected nodes")) middle = button->parentWidget();
+    QVERIFY(middle && middle != top);
+    QTRY_VERIFY(std::abs(middle->geometry().center().x() - top->rect().center().x()) <= 1);
+}
+
 void DocumentFlowTest::sidePanelAndGanttAreBuiltWhenFirstNeeded() {
     MainWindow window;  // never shown, so no first frame
     // A dark map chosen before the Gantt exists: the Gantt built later takes the dark page.
@@ -148,11 +168,7 @@ void DocumentFlowTest::sidePanelAndGanttAreBuiltWhenFirstNeeded() {
     QVERIFY(panelToggle);
     panelToggle->click();
     QVERIFY(window.findChild<QDockWidget *>(QStringLiteral("InspectorDock")));
-    QAbstractButton *ganttButton = nullptr;
-    for (QAbstractButton *button : window.findChildren<QAbstractButton *>())
-        if (button->text() == QStringLiteral("Gantt")) ganttButton = button;
-    QVERIFY(ganttButton);
-    ganttButton->click();
+    QVERIFY(chooseView(&window, QStringLiteral("Gantt")));
     auto *gantt = window.findChild<GanttView *>();
     QVERIFY(gantt);
     QCOMPARE(gantt->pageColor(), UiTheme::color(UiTheme::Token::SurfaceSunken));
@@ -428,6 +444,34 @@ void DocumentFlowTest::duplicateSheetFromTheMenu() {
     QCOMPARE(m_model->root()->children.size(), size_t(1));
     QCOMPARE(m_model->root()->children[0]->title, QStringLiteral("Copiato"));
     QVERIFY(m_window->isWindowModified());
+}
+
+// FEAT-004: rename, duplicate and delete sit after the select, then the separator and the +
+// (user, 2026-12-05); delete is off with a single sheet.
+void DocumentFlowTest::sheetButtonsSitNextToTheSelect() {
+    freshMap();
+    auto *duplicate = m_window->findChild<QToolButton *>(QStringLiteral("DuplicateSheetButton"));
+    auto *remove = m_window->findChild<QToolButton *>(QStringLiteral("DeleteSheetButton"));
+    auto *rename = m_window->findChild<QToolButton *>(QStringLiteral("RenameSheetButton"));
+    QVERIFY(duplicate && remove && rename);
+    QComboBox *sheets = sheetSelect();
+    QCOMPARE(sheets->contextMenuPolicy(), Qt::DefaultContextMenu);
+    const int y = sheets->geometry().center().y();
+    QCOMPARE(rename->geometry().center().y(), y);
+    QVERIFY(sheets->geometry().right() < rename->x());
+    QVERIFY(rename->geometry().right() < duplicate->x());
+    QVERIFY(duplicate->geometry().right() < remove->x());
+    QVERIFY(remove->geometry().right() + 5 < addSheetButton()->x());  // the 5 px line between
+    QVERIFY(!remove->isEnabled());
+    duplicate->click();
+    wait();
+    QCOMPARE(sheets->count(), 2);
+    QVERIFY(remove->isEnabled());
+    QTimer::singleShot(0, [] { if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) dialog->accept(); });
+    remove->click();
+    wait();
+    QCOMPARE(sheets->count(), 1);
+    QVERIFY(!remove->isEnabled());
 }
 
 // FEAT-004: dragging a row of the open sheet list moves the sheet; the list stays open, the active

@@ -158,6 +158,7 @@ private slots:
     void opensAndSwitchesSheet();
     void snapshotMatchesTheDesktop();
     void collapsedBranchesAreHidden();
+    void justifiedLevels();
     void sceneFillsShapes();
     void sceneStrokesLines();
     void largeGeometryIsSplit();
@@ -229,6 +230,7 @@ private slots:
     void ganttTaskPanel();           // FEAT-122 B2
     void ganttTaskPage();            // FEAT-122 B2
     void ganttTypingRenamesTask();   // FEAT-002 with a hardware keyboard
+    void ganttArrowsSelectRows();    // FEAT-122: Up and Down the task above and below
     void ganttChartEdits();          // FEAT-122 B3
     void ganttChartDrag();           // FEAT-122 B3
     void ganttRowDrag();             // FEAT-122: a long press on the table moves the row
@@ -392,7 +394,8 @@ void MobileTest::snapshotMatchesTheDesktop() {
     QStringList differences;
     int maps = 0;
     for (const Fixture &fixture : LayoutFixtures::all()) {
-        if (fixture.content == Fixture::Content::Justify) continue;  // Justify is not drawn by the prototype
+        // No plain recording for Justify (the desktop widens its items' measures); justifiedLevels covers it.
+        if (fixture.content == Fixture::Content::Justify) continue;
         const QJsonObject expected = recorded.value(QStringLiteral("plain-") + fixture.name).toObject();
         QVERIFY2(!expected.isEmpty(), qPrintable(fixture.name + QStringLiteral(": not recorded")));
         Document document;
@@ -414,6 +417,47 @@ void MobileTest::snapshotMatchesTheDesktop() {
     }
     QCOMPARE(maps, 24);
     QVERIFY2(differences.isEmpty(), qPrintable(differences.mid(0, 20).join(QLatin1Char('\n'))));
+}
+
+// FEAT-043 Justify on the phone, as on the desktop: each level as wide as its widest topic, so the
+// topics of a level line up on both edges on each side of the central topic.
+void MobileTest::justifiedLevels() {
+    Document document;
+    document.startUntitled();
+    MindMapModel &model = *document.model();
+    QList<MindNode *> mains;
+    for (const QString &title : {QStringLiteral("A much longer main topic title"), QStringLiteral("B"), QStringLiteral("Third"), QStringLiteral("D")})
+        mains.append(model.addChild(model.root(), title));
+    QList<MindNode *> subs;
+    for (MindNode *main : std::as_const(mains)) subs.append(model.addChild(main, QStringLiteral("Sub")));
+    subs.append(model.addChild(mains[1], QStringLiteral("Wide subtopic under the second branch")));
+    const auto shape = [](const MapSnapshot &snapshot, const MindNode *node) {
+        const MapSnapshot::Topic *topic = snapshot.topicOf(node);
+        return topic ? topic->geometry->shapeRect().translated(topic->position) : QRectF();
+    };
+    qreal plainSub = 0;
+    {
+        const MapSnapshot plain(&model);
+        QVERIFY(shape(plain, mains[1]).width() < shape(plain, mains[0]).width());
+        plainSub = shape(plain, subs[0]).width();
+    }
+    model.sheetStyle.justify = true;
+    const MapSnapshot snapshot(&model);
+    const qreal mainWidth = shape(snapshot, mains[0]).width();
+    const qreal subWidth = shape(snapshot, subs.last()).width();
+    QVERIFY(subWidth > plainSub);
+    for (const QList<MindNode *> &level : {mains, subs}) {
+        QHash<int, QPair<qreal, qreal>> edges;  // side -> left, right of the first topic
+        for (const MindNode *node : level) {
+            const QRectF box = shape(snapshot, node);
+            QCOMPARE(box.width(), level == mains ? mainWidth : subWidth);
+            const int side = box.center().x() < 0 ? -1 : 1;
+            if (!edges.contains(side)) edges.insert(side, {box.left(), box.right()});
+            QCOMPARE(box.left(), edges[side].first);
+            QCOMPARE(box.right(), edges[side].second);
+        }
+        QCOMPARE(edges.size(), 2);  // both sides checked
+    }
 }
 
 void MobileTest::collapsedBranchesAreHidden() {
@@ -818,10 +862,10 @@ void MobileTest::tapSelectsATopic() {
     QVERIFY(qAbs(before.center().y() - 350) > 1);
     canvas.revealForEditing();
     QCOMPARE(onScreen(), before);
-    // The field sits on the topic's text, at the left end for a left-aligned title.
+    // The field sits on the topic's text, in the middle for a centred title (the default).
     const MapSnapshot::Topic *edited = map.selectedTopic();
     const QRectF text = edited->geometry->textArea().translated(edited->position);
-    QVERIFY(QLineF(canvas.editorAnchor(), canvas.itemPoint(QPointF(text.left() + edited->geometry->padX(), text.center().y()))).length() < 1e-6);
+    QVERIFY(QLineF(canvas.editorAnchor(), canvas.itemPoint(text.center())).length() < 1e-6);
     QCOMPARE(canvas.editorWidth(), edited->geometry->plainLayoutSize().width());
     // A topic added while the keyboard covers the bottom is revealed inside the band.
     canvas.panBy(0, -280);  // the topic above the band, under the top groups
@@ -1559,6 +1603,12 @@ void MobileTest::keyboardCommands() {
         QCOMPARE(map.selectedId(), root->id);
         QCOMPARE(map.selectedIds().size(), 2);
         QVERIFY(!map.addNeighbour(Qt::Key_Up));  // nothing that way
+        // A plain arrow ends the mode and goes on from the topic reached last (the central one).
+        QVERIFY(map.selectNeighbour(left ? Qt::Key_Left : Qt::Key_Right));
+        QVERIFY(!map.multiSelect());
+        QCOMPARE(model->nodeById(map.selectedId())->parent, root);
+        map.select(root->id);
+        QVERIFY(map.addNeighbour(left ? Qt::Key_Left : Qt::Key_Right));
         map.stopMultiSelect();
         map.select(QString());
         QVERIFY(map.addNeighbour(Qt::Key_Up));  // none selected: as a plain arrow
@@ -2362,7 +2412,7 @@ void MobileTest::pagesLoadAndOpenAMap() {
     QVERIFY(map->editingTitle());
     QCOMPARE(field->property("text").toString(), map->selectedTitle());
     const QPointF anchor = canvas->editorAnchor();
-    QVERIFY(QLineF(field->mapToItem(canvas, QPointF(0, field->height() / 2)), anchor).length() < 1);
+    QVERIFY(QLineF(field->mapToItem(canvas, QPointF(field->width() / 2, field->height() / 2)), anchor).length() < 1);
     field->setProperty("text", QStringLiteral("From the page"));
     QTRY_COMPARE(map->selectedTitle(), QStringLiteral("From the page"));
     QVERIFY(map->editingTitle());  // still one open step
@@ -2571,18 +2621,21 @@ void MobileTest::pagesLoadAndOpenAMap() {
     const auto barFrame = [&] { return bar->mapRectToItem(canvas, QRectF(0, 0, bar->width(), bar->height())).adjusted(4, 4, -4, -4); };
     QVERIFY(barFrame().left() >= 16 - 0.5 && barFrame().right() <= canvas->width() - 16 + 0.5);
     // The visible buttons 2 px apart, as on the desktop (2026-11-11): 32 px buttons every 34 px, the
-    // first one 4 px inside the frame. FEAT-118: the actions on the topic, then the adding tools.
+    // first one 4 px inside the frame. 2026-12-05: Relationship and Format painter, a 7 px line, then
+    // (FEAT-118) the actions on the topic, then the adding tools.
     const auto barItem = [&](const QString &name) { return window->findChild<QQuickItem *>(name); };
-    const QStringList fixedPart{QStringLiteral("selectMoreButton"), QStringLiteral("renameButton"), QStringLiteral("deleteButton"),
-                                QStringLiteral("copyTopicsButton"), QStringLiteral("pasteTopicsButton"), QStringLiteral("formatPainterButton")};
-    const QStringList addingPart{QStringLiteral("relationButton"), QStringLiteral("boundaryButton"), QStringLiteral("summaryButton"),
+    const QStringList fixedPart{QStringLiteral("relationButton"), QStringLiteral("formatPainterButton"), QStringLiteral("selectMoreButton"),
+                                QStringLiteral("renameButton"), QStringLiteral("deleteButton"), QStringLiteral("copyTopicsButton"),
+                                QStringLiteral("pasteTopicsButton")};
+    const QStringList addingPart{QStringLiteral("boundaryButton"), QStringLiteral("summaryButton"),
                                  QStringLiteral("linkButton"), QStringLiteral("imageButton"), QStringLiteral("formulaButton"),
                                  QStringLiteral("noteButton"), QStringLiteral("labelsButton"), QStringLiteral("attachFilesButton"),
                                  QStringLiteral("checkboxButton"), QStringLiteral("topicStickerButton")};
     auto *renameItem = barItem(QStringLiteral("renameButton"));
     auto *plusItem = barItem(QStringLiteral("addToolsButton"));
     QVERIFY(plusItem);
-    QCOMPARE(barItem(QStringLiteral("selectMoreButton"))->mapToItem(canvas, QPointF(1, 0)).x() - barFrame().left(), 4.0);
+    QCOMPARE(barItem(QStringLiteral("relationButton"))->mapToItem(canvas, QPointF(1, 0)).x() - barFrame().left(), 4.0);
+    QVERIFY(barItem(QStringLiteral("topicBarSeparator"))->isVisible());
     // Resizing the window would loop the dialogs' implicit heights: the bar's room is set instead.
     const QVariant pageWidth = bar->property("maximumWidth");
     // Wide (a tablet, a phone in landscape): one row of all 17 in that order, no "+".
@@ -2594,7 +2647,7 @@ void MobileTest::pagesLoadAndOpenAMap() {
     for (qsizetype i = 0; i < everything.size(); ++i) {
         QQuickItem *button = barItem(everything.at(i));
         QVERIFY2(button->isVisible() && button->y() == 0, qPrintable(everything.at(i)));
-        if (i > 0) QCOMPARE(button->x() - barItem(everything.at(i - 1))->x(), 34.0);
+        if (i > 0) QCOMPARE(button->x() - barItem(everything.at(i - 1))->x(), everything.at(i) == QLatin1String("selectMoreButton") ? 41.0 : 34.0);
         wideX.append(button->x());
     }
     // A 360 px phone: one row, the fixed part where it was, then the "+"; the adding tools under it.
@@ -2602,7 +2655,7 @@ void MobileTest::pagesLoadAndOpenAMap() {
     QTRY_VERIFY(plusItem->isVisible());
     QCOMPARE(bar->height(), 48.0);
     for (qsizetype i = 0; i < fixedPart.size(); ++i) QCOMPARE(barItem(fixedPart.at(i))->x(), wideX.at(i));
-    QCOMPARE(plusItem->x(), barItem(QStringLiteral("formatPainterButton"))->x() + 34);
+    QCOMPARE(plusItem->x(), barItem(QStringLiteral("pasteTopicsButton"))->x() + 34);
     for (const QString &name : addingPart) QVERIFY2(!barItem(name)->isVisible() && onTopicBar(barItem(name)), qPrintable(name));
     QCOMPARE(bar->property("addingTools").toList().size(), addingPart.size());
     // Split screen: the fixed part itself does not fit; it wraps as before and the "+" follows it.
@@ -2613,7 +2666,7 @@ void MobileTest::pagesLoadAndOpenAMap() {
         if (button->isVisible()) ++(button->y() == 0 ? topRow : bottomRow);
     QVERIFY2(bottomRow >= topRow, qPrintable(QStringLiteral("%1 above, %2 below").arg(topRow).arg(bottomRow)));
     QCOMPARE(plusItem->y(), 48.0);
-    QCOMPARE(plusItem->x(), barItem(QStringLiteral("formatPainterButton"))->x() + 34);
+    QCOMPARE(plusItem->x(), barItem(QStringLiteral("pasteTopicsButton"))->x() + 34);
     QVERIFY(bar->setProperty("maximumWidth", pageWidth));
     QTRY_COMPARE(bar->height(), 48.0);
     for (const char *name : {"relationButton", "linkButton", "imageButton", "noteButton", "checkboxButton", "topicStickerButton", "formatPainterButton"})
@@ -2762,13 +2815,22 @@ void MobileTest::pagesLoadAndOpenAMap() {
     QTest::keyClick(window, Qt::Key_Tab);  // Add child, its title in editing
     QCOMPARE(map->topicCount(), before + 1);
     QTRY_VERIFY(field->isVisible());
-    QTest::keyClick(window, Qt::Key_Tab);  // typed in the title: no second child
-    QCOMPARE(map->topicCount(), before + 1);
-    QVERIFY(field->property("text").toString().contains(QLatin1Char('	')));
+    const QString first = map->selectedId();
+    const QString firstTitle = map->document()->model()->nodeById(first)->title;
+    QTest::keyClick(window, Qt::Key_Tab);  // while typed: keeps the title, adds a child of it
+    QCOMPARE(map->topicCount(), before + 2);
+    QCOMPARE(map->document()->model()->nodeById(first)->title, firstTitle);
+    QVERIFY(!firstTitle.contains(QLatin1Char('	')));
+    QTRY_VERIFY(field->isVisible());
+    QVERIFY(!field->property("text").toString().contains(QLatin1Char('	')));
     QTest::keyClick(window, Qt::Key_Return);  // confirms the title
     QTRY_VERIFY(!field->isVisible());
-    const QString added = map->selectedId();
-    QVERIFY(added != root->id);
+    QVERIFY(map->selectedId() != root->id && map->selectedId() != first);
+    QCOMPARE(map->document()->model()->nodeById(map->selectedId())->parent->id, first);
+    QVERIFY(map->undo());  // the child of the child goes; the steps below start from the first child
+    QCOMPARE(map->topicCount(), before + 1);
+    map->select(first);
+    const QString added = first;
     // Esc leaves the title as it was, as on the desktop (it is written into the map as it is typed).
     {
         const MindNode *node = map->document()->model()->nodeById(added);
@@ -3401,11 +3463,11 @@ void MobileTest::notesAndRichTitles() {
     canvas->tapAt(onIcon.x(), onIcon.y());
     QCOMPARE(noteRequested.count(), 1);
     QTRY_VERIFY(dialog->property("opened").toBool());
-    // Read: the note's text with its bold kept, and no keyboard asked.
+    // The note's text with its bold kept; the text takes the focus on opening (user, 2026-11-30).
     QCOMPARE(field->toPlainText(), QStringLiteral("Strong plain"));
     QVERIFY(boldAt(field, 0));
     QVERIFY(!boldAt(field, 7));
-    QVERIFY(!noteText->hasActiveFocus());
+    QTRY_VERIFY(noteText->hasActiveFocus());
     // Closed without editing: nothing changes, no Undo step.
     const QString htmlBefore = noted->notesHtml;
     const bool couldUndo = map->canUndo();
@@ -4570,6 +4632,20 @@ void MobileTest::sidePanelStyle() {
     QVERIFY(!item("outlinerButton")->property("checked").toBool());
     QVERIFY(QMetaObject::invokeMethod(item("ganttButton"), "clicked"));
     QTRY_VERIFY(!item("ganttButton")->property("checked").toBool());
+    // User's request 2026-11-28: with another view shown, Map is in the group on every page size.
+    QVERIFY(!item("mapViewButton")->isVisible());
+    for (const QSize size : {QSize(1000, 600), QSize(360, 720)}) {
+        window->resize(size);
+        QVERIFY(QMetaObject::invokeMethod(item("mapPage"), "showGantt", Q_ARG(QVariant, true)));
+        QTRY_VERIFY(item("mapViewButton")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("mapViewButton"), "clicked"));
+        QTRY_VERIFY(!item("gantt")->isVisible());
+        QVERIFY(!item("mapViewButton")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("mapPage"), "showOutliner", Q_ARG(QVariant, true)));
+        QTRY_VERIFY(item("mapViewButton")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("mapViewButton"), "clicked"));
+        QTRY_VERIFY(!item("outliner")->isVisible());
+    }
 
     // Panel docking: portrait at the bottom, half high; landscape at the right, 276 px; the page kept.
     window->resize(360, 720);
@@ -4585,8 +4661,13 @@ void MobileTest::sidePanelStyle() {
     QCOMPARE(panel->height(), qRound(mapPage->height() / 2));
     QCOMPARE(panel->y() + panel->height(), mapPage->height());
     QVERIFY(canvas->bandBottom() <= panel->y());
+    // The icon's narrow part is where the panel opens: at the bottom in portrait (2026-12-05).
+    QCOMPARE(QQmlProperty::read(panelButton, QStringLiteral("icon.source")).toUrl(),
+             QUrl(QStringLiteral("qrc:/assets/hugeicons/panel-bottom.svg")));
     window->resize(800, 360);
     QTRY_COMPARE(panel->width(), 276.0);
+    QCOMPARE(QQmlProperty::read(panelButton, QStringLiteral("icon.source")).toUrl(),
+             QUrl(QStringLiteral("qrc:/assets/hugeicons/panel.svg")));
     QCOMPARE(panel->height(), mapPage->height());
     QCOMPARE(panel->x() + panel->width(), mapPage->width());
     QCOMPARE(canvas->bandRight(), panel->x());
@@ -6142,6 +6223,7 @@ void MobileTest::labelsOnThePage() {
     QVERIFY(!canvas->labelMenuAt(onBackground.x(), onBackground.y()));
     QVERIFY(click("editLabelsButton"));
     QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(qobject_cast<QQuickItem *>(field)->hasActiveFocus());  // user, 2026-11-30
     QCOMPARE(field->property("text").toString(), QStringLiteral("Alpha, zeta, "));
     // The document's other tags are offered; the word being typed filters them.
     QCOMPARE(dialog->property("shownSuggestions").toStringList(), QStringList{QStringLiteral("exam")});
@@ -7506,14 +7588,14 @@ void MobileTest::topicBarOverflowOnThePage() {
         return QMetaObject::invokeMethod(plus, "clicked") && QTest::qWaitFor([&] { return menu->property("opened").toBool(); });
     };
 
-    // One topic on the 412 px page: the fixed part, then the "+"; its menu holds the eleven in order,
+    // One topic on the 412 px page: the fixed part, then the "+"; its menu holds the ten in order,
     // 4 px above the "+" and inside the page.
     map->select(first->id);
     QTRY_VERIFY(plus->isVisible());
     QCOMPARE(bar->height(), 48.0);
     QCOMPARE(plus->property("text").toString(), QStringLiteral("Add to the topic"));
     QVERIFY(openMenu());
-    QCOMPARE(rowObjects(), (QStringList{QStringLiteral("relationButtonRow"), QStringLiteral("boundaryButtonRow"), QStringLiteral("summaryButtonRow"),
+    QCOMPARE(rowObjects(), (QStringList{QStringLiteral("boundaryButtonRow"), QStringLiteral("summaryButtonRow"),
                                         QStringLiteral("linkButtonRow"), QStringLiteral("imageButtonRow"), QStringLiteral("formulaButtonRow"),
                                         QStringLiteral("noteButtonRow"), QStringLiteral("labelsButtonRow"), QStringLiteral("attachFilesButtonRow"),
                                         QStringLiteral("checkboxButtonRow"), QStringLiteral("topicStickerButtonRow")}));
@@ -7536,16 +7618,13 @@ void MobileTest::topicBarOverflowOnThePage() {
     QTRY_VERIFY(noteDialog->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(noteDialog, "close"));
     QTRY_VERIFY(!noteDialog->property("visible").toBool());
-    // Relationship armed from the menu: its row and the "+" are checked.
-    QVERIFY(openMenu());
-    QVERIFY(QMetaObject::invokeMethod(rowOf(QStringLiteral("relationButton")), "clicked"));
+    // Relationship stays on the bar, left of the line (2026-12-05): armed, it is checked, not the "+".
+    QVERIFY(item("relationButton")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("relationButton"), "clicked"));
     QVERIFY(map->relationTool());
-    QVERIFY(plus->property("checked").toBool());
-    QVERIFY(openMenu());
-    QVERIFY(toolOf(rowOf(QStringLiteral("relationButton")))->property("checked").toBool());
-    QVERIFY(QMetaObject::invokeMethod(menu, "close"));
-    map->stopRelation();
+    QVERIFY(item("relationButton")->property("checked").toBool());
     QVERIFY(!plus->property("checked").toBool());
+    map->stopRelation();
     // A change of the selection closes it; so does a change of the room (a rotation).
     QVERIFY(openMenu());
     map->select(map->document()->model()->root()->id);
@@ -7580,15 +7659,16 @@ void MobileTest::topicBarOverflowOnThePage() {
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
     }
 
-    // The multiple selection on a narrow page: Paste style in the fixed part, the "+" lists its five,
-    // disabled while the selection is empty.
+    // The multiple selection on a narrow page: Paste style first, left of the line (2026-12-05), the
+    // "+" after Paste lists its five, disabled while the selection is empty.
     QVERIFY(bar->setProperty("maximumWidth", 300));
     map->select(QString());
     map->startMultiSelect();
     QTRY_VERIFY(plus->isVisible());
     QVERIFY(item("pasteStyleButton")->isVisible());
-    QCOMPARE(item("pasteStyleButton")->x(), item("pasteTopicsButton")->x() + 34);
-    QCOMPARE(plus->x(), item("pasteStyleButton")->x() + 34);
+    QCOMPARE(item("selectMoreButton")->x(), item("pasteStyleButton")->x() + 34 + 7);
+    QVERIFY(item("topicBarSeparator")->isVisible());
+    QCOMPARE(plus->x(), item("pasteTopicsButton")->x() + 34);
     QVERIFY(openMenu());
     QCOMPARE(rowObjects(), (QStringList{QStringLiteral("boundaryButtonRow"), QStringLiteral("summaryButtonRow"), QStringLiteral("imageButtonRow"),
                                         QStringLiteral("checkboxButtonRow"), QStringLiteral("topicStickerButtonRow")}));
@@ -8554,8 +8634,12 @@ void MobileTest::outlinerContents() {
     QPointingDevice *touch = QTest::createTouchDevice();
     const QPoint centre = list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint();
     QTest::touchEvent(window, touch).press(0, centre - QPoint(40, 0)).press(1, centre + QPoint(40, 0));
-    for (int step = 1; step <= 10; ++step)
+    // A frame between moves, as the other gestures here: moves sent at once can reach the
+    // PinchHandler merged, and the pinch then grows no further (failed after many tests).
+    for (int step = 1; step <= 10; ++step) {
+        QTest::qWait(16);
         QTest::touchEvent(window, touch).move(0, centre - QPoint(40 + 8 * step, 0)).move(1, centre + QPoint(40 + 8 * step, 0));
+    }
     QTest::touchEvent(window, touch).release(0, centre - QPoint(120, 0)).release(1, centre + QPoint(120, 0));
     QTRY_VERIFY(outline->zoomPercent() > 150);
     QVERIFY(model->nodeById(budgetId)->imageSize == before);  // the map is unchanged
@@ -8764,13 +8848,27 @@ void MobileTest::ganttOnThePage() {
         QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(50, 0));
         QTRY_COMPARE(gantt->nameWidth(), before + 50);
         QCOMPARE(QSettings().value(QStringLiteral("gantt/mobileNameShare")).toReal(), gantt->nameWidth() / gantt->width());
-        gantt->setNameWidth(10, false);  // never under 96 px
-        QCOMPARE(gantt->nameWidth(), qreal(MobileGantt::kMinName));
+        gantt->setNameWidth(10, false);  // never under a column's 48 px
+        QCOMPARE(gantt->nameWidth(), qreal(MobileGantt::kMinColumn));
         gantt->setNameWidth(5000, false);  // the chart keeps its 48 px
         QCOMPARE(gantt->tableWidth(), gantt->width() - MobileGantt::kMinChart);
         gantt->setNameWidth(gantt->width() * MobileGantt::kDefaultNameShare, true);
         QSettings().remove(QStringLiteral("gantt/mobileNameShare"));
         QCOMPARE(gantt->nameWidth(), before);
+        // User's request 2026-11-28: the panel's own grip on its edge against the chart.
+        QQuickItem *panelGrip = item(QStringLiteral("ganttPanelGrip"));
+        QVERIFY(panelGrip && panelGrip->isVisible());
+        const qreal table = gantt->tableWidth();
+        QCOMPARE(panelGrip->x() + panelGrip->width() / 2, gantt->x() + table);
+        const QPoint edge = panelGrip->mapToScene(QPointF(panelGrip->width() / 2, panelGrip->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, edge);
+        for (int step = 1; step <= 10; ++step) QTest::mouseMove(window, edge - QPoint(5 * step, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, edge - QPoint(50, 0));
+        QTRY_COMPARE(gantt->tableWidth(), table - 50);
+        QCOMPARE(gantt->nameWidth(), before);  // the columns keep their widths
+        QCOMPARE(QSettings().value(QStringLiteral("gantt/mobilePanelShare")).toReal(), gantt->tableWidth() / gantt->width());
+        gantt->setPanelWidth(table, false);
+        QSettings().remove(QStringLiteral("gantt/mobilePanelShare"));
     }
 
     // User's request 2026-11-15: no Fit with the Gantt, in the group or the map menu; in landscape the
@@ -9203,6 +9301,70 @@ void MobileTest::ganttTaskPanel() {
 
 // FEAT-002 (user 2026-11-22): a printable key on the Gantt's selected task opens the Task page with
 // that key as its whole name; Enter keeps it, Esc the old one, and the next key types again.
+void MobileTest::ganttArrowsSelectRows() {
+    GanttToday::setForTests(kGanttMonday);
+    const auto today = qScopeGuard([] { GanttToday::setForTests({}); });
+    QTemporaryDir source;
+    const QString path = source.filePath(QStringLiteral("Gantt.mentis"));
+    QCOMPARE(writeGanttMap(path), QString());
+    QQmlApplicationEngine engine;
+    engine.loadFromModule("Mentis.Mobile", "Main");
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *library = window->findChild<MapLibrary *>();
+    QVERIFY(QMetaObject::invokeMethod(window, "openMap", Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(path)))));
+    MapCanvas *canvas = nullptr;
+    QTRY_VERIFY((canvas = window->findChild<MapCanvas *>()));
+    QTRY_VERIFY(canvas->width() > 0 && canvas->map()->isOpen());
+    MobileMap *map = canvas->map();
+    const QString copy = map->document()->filePath();
+    const auto cleanup = qScopeGuard([&] {
+        map->close();
+        library->discard(copy);
+    });
+    auto *stack = window->findChild<QQuickItem *>(QStringLiteral("stack"));
+    QTRY_VERIFY(stack && !stack->property("busy").toBool());
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QQuickItem *>(QStringLiteral("ganttButton")), "clicked"));
+    auto *gantt = window->findChild<MobileGantt *>(QStringLiteral("ganttChart"));
+    QTRY_VERIFY(gantt && gantt->rowCount() == 5);
+
+    map->select(QString());
+    QTest::keyClick(window, Qt::Key_Down);  // none selected: the first task
+    QTRY_COMPARE(map->selectedId(), gantt->rowId(0));
+    map->selectTopic(gantt->rowId(1));
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(map->selectedId(), gantt->rowId(2));
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(map->selectedId(), gantt->rowId(0));
+    QTest::keyClick(window, Qt::Key_Up);  // the first stays
+    QCOMPARE(map->selectedId(), gantt->rowId(0));
+    map->selectTopic(gantt->rowId(4));
+    QTest::keyClick(window, Qt::Key_Down);  // the last stays
+    QCOMPARE(map->selectedId(), gantt->rowId(4));
+    // Left and Right stay the map's: the selection does not move.
+    QTest::keyClick(window, Qt::Key_Left);
+    QCOMPARE(map->selectedId(), gantt->rowId(4));
+    // The same with the task panel open on it (typing opened it, Esc left its Name).
+    QTest::keyClick(window, 'q');
+    QQuickItem *name = nullptr;
+    QTRY_VERIFY((name = window->findChild<QQuickItem *>(QStringLiteral("ganttTaskName"))) && name->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!name->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(map->selectedId(), gantt->rowId(3));
+    QVERIFY(window->findChild<QQuickItem *>(QStringLiteral("ganttTaskPage"))->isVisible());
+    // FEAT-126: in Select more tasks an arrow ends it and goes on from the task reached last.
+    map->startMultiSelect();
+    map->toggleInSelection(gantt->rowId(1));
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(!map->multiSelect());
+    QCOMPARE(map->selectedId(), gantt->rowId(2));
+}
+
 void MobileTest::ganttTypingRenamesTask() {
     GanttToday::setForTests(kGanttMonday);
     const auto today = qScopeGuard([] { GanttToday::setForTests({}); });
@@ -9997,6 +10159,12 @@ void MobileTest::ganttResourcesDialog() {
     QVERIFY(QMetaObject::invokeMethod(currency, "clicked"));
     QQuickItem *remove = nullptr;
     QTRY_VERIFY((remove = visual(overlay, QStringLiteral("choiceRemoveRON lei"))) && remove->isVisible());
+    // The list is as wide as its field, not wider (2026-11-30).
+    {
+        auto *list = window->findChild<QObject *>(QStringLiteral("styleChoiceMenu"));
+        QVERIFY(list);
+        QCOMPARE(list->property("width").toReal(), currency->width());
+    }
     QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
     QTRY_VERIFY(GanttResources::savedCurrencies().isEmpty());
     QCOMPARE(model->rowCurrencies().value(0), QStringLiteral("RON lei"));  // kept by the person
@@ -10824,7 +10992,7 @@ void MobileTest::ganttColumns() {
     GanttToday::setForTests(kGanttMonday);
     const auto today = qScopeGuard([] { GanttToday::setForTests({}); });
     const auto clean = [] {
-        for (const char *key : {"gantt/columns", "gantt/columnOrder", "gantt/numberHidden", "gantt/columnWidths"}) QSettings().remove(QLatin1String(key));
+        for (const char *key : {"gantt/columns", "gantt/columnOrder", "gantt/numberHidden", "gantt/columnWidths", "gantt/mobilePanelShare"}) QSettings().remove(QLatin1String(key));
     };
     clean();
     const auto cleanup = qScopeGuard([&clean] {
@@ -10871,13 +11039,13 @@ void MobileTest::ganttColumns() {
     QCOMPARE(gantt.shownFields(), (QVariantList{int(Field::Name), int(Field::Start), int(Field::Duration), int(Field::Progress)}));
     QCOMPARE(QSettings().value(QStringLiteral("gantt/columns")).toStringList(), (QStringList{"start", "duration", "progress"}));
     QCOMPARE(gantt.cellText(1, int(Field::Progress)), QStringLiteral("0%"));
-    // Too wide: Name narrows so the chart keeps 48 px.
+    // Too wide: the chart keeps 48 px, the columns their widths, the last ones cut (user's request 2026-11-28).
     gantt.setSize(QSizeF(440, 600));
     QCOMPARE(gantt.tableWidth(), 440.0 - MobileGantt::kMinChart);
-    QCOMPARE(gantt.nameWidth(), 440.0 - MobileGantt::kMinChart - 96 - 72 - 96);
+    QCOMPARE(gantt.nameWidth(), 176.0);
     gantt.setSize(QSizeF(400, 600));
     // A column's width dragged on its grip (user's request 2026-11-23): the desktop's setting, at
-    // least 48 px, never so wide that Name goes under 96 px or the chart under 48.
+    // least 48 px, its right edge never past the chart's 48 px; the others keep theirs.
     gantt.setColumnWidth(int(Field::Duration), 60, false);
     QCOMPARE(gantt.columnWidth(int(Field::Duration)), 60.0);
     QVERIFY(!QSettings().contains(QStringLiteral("gantt/columnWidths")));
@@ -10885,8 +11053,8 @@ void MobileTest::ganttColumns() {
     QCOMPARE(gantt.columnWidth(int(Field::Duration)), qreal(GanttColumns::kMinWidth));
     QCOMPARE(GanttColumns::width(Field::Duration), GanttColumns::kMinWidth);
     gantt.setColumnWidth(int(Field::Duration), 5000, true);
-    QCOMPARE(gantt.columnWidth(int(Field::Duration)), 400.0 - MobileGantt::kMinChart - MobileGantt::kMinName - 96 - 96);
-    QCOMPARE(gantt.nameWidth(), qreal(MobileGantt::kMinName));
+    QCOMPARE(gantt.columnWidth(int(Field::Duration)), 400.0 - MobileGantt::kMinChart - 160 - 96);
+    QCOMPARE(gantt.nameWidth(), 160.0);
     gantt.setColumnWidth(int(Field::Duration), 72, true);
     gantt.moveColumn(3, 0);  // % (fourth in the order) first
     QCOMPARE(gantt.shownFields(), (QVariantList{int(Field::Name), int(Field::Progress), int(Field::Start), int(Field::Duration)}));
@@ -10923,6 +11091,26 @@ void MobileTest::ganttColumns() {
     const GanttExportSource exported = GanttExportSource::fromDocument(*map.document(), GanttColumns::shownFields(true));
     QCOMPARE(exported.columns.size(), 2);
     QCOMPARE(exported.columns.at(1).title, GanttColumns::title(Field::Priority));
+
+    // The panel's own width (user's request 2026-11-28): apart from its columns', 96 px up to what
+    // leaves the chart 48, kept in the settings; a column dragged past its edge widens it.
+    gantt.setColumnShown(int(Field::Number), true);
+    QCOMPARE(gantt.shownFields(), (QVariantList{int(Field::Number), int(Field::Name), int(Field::Priority)}));
+    const qreal name = gantt.nameWidth(), priority = gantt.columnWidth(int(Field::Priority));
+    gantt.setPanelWidth(200, true);
+    QCOMPARE(gantt.tableWidth(), 200.0);
+    QCOMPARE(QSettings().value(QStringLiteral("gantt/mobilePanelShare")).toReal(), 0.5);
+    QCOMPARE(gantt.nameWidth(), name);
+    QCOMPARE(gantt.columnWidth(int(Field::Priority)), priority);
+    gantt.setPanelWidth(10, false);
+    QCOMPARE(gantt.tableWidth(), qreal(MobileGantt::kMinPanel));
+    gantt.setPanelWidth(5000, false);
+    QCOMPARE(gantt.tableWidth(), 400.0 - MobileGantt::kMinChart);
+    gantt.setPanelWidth(200, false);
+    gantt.setNameWidth(200 - gantt.columnLeft(int(Field::Name)) + 30, true);
+    QCOMPARE(gantt.tableWidth(), 230.0);
+    QCOMPARE(QSettings().value(QStringLiteral("gantt/mobilePanelShare")).toReal(), 230.0 / 400);
+    QSettings().remove(QStringLiteral("gantt/mobileNameShare"));
     map.close();
 }
 

@@ -1,5 +1,6 @@
 #include "mindmapview.h"
 #include "uitheme.h"
+#include "mindmapmodel.h"
 
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -80,6 +81,18 @@ void MindMapView::reveal(const QRectF &sceneRect, int margin) {
     ensureVisible(sceneRect, margin, margin);
 }
 
+void MindMapView::scrollByPixels(const QPoint &step) {
+    if (!scene() || step.isNull()) return;
+    // Le barre scorrono solo dentro l'area della scena: la si allarga quanto serve perche' il
+    // passo sia possibile. MindMapScene::updateSceneRect() la ricalcola alla ridisposizione e
+    // tiene comunque la parte visibile.
+    const QRectF visible = mapToScene(viewport()->rect()).boundingRect();
+    const QRectF next = visible.translated(step.x() / transform().m11(), step.y() / transform().m22());
+    if (!sceneRect().contains(next)) scene()->setSceneRect(sceneRect().united(next));
+    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + step.x());
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + step.y());
+}
+
 void MindMapView::resizeEvent(QResizeEvent *event) {
     QGraphicsView::resizeEvent(event);
     emit resized();
@@ -125,9 +138,10 @@ void MindMapView::mousePressEvent(QMouseEvent *event) {
     }
     QGraphicsView::mousePressEvent(event);
     // FEAT-033: lo scorrimento automatico vale solo se il clic ha preso un nodo (spostamento o
-    // bordo); non per la selezione a rettangolo ne' mentre si scrive nel nodo.
+    // bordo); non per la selezione a rettangolo ne' mentre si scrive nel nodo. Not from the central
+    // topic either: dragging it already scrolls the view.
     const auto *grabbed = scene() ? qgraphicsitem_cast<NodeItem *>(scene()->mouseGrabberItem()) : nullptr;
-    m_autoScrollArmed = event->button() == Qt::LeftButton && grabbed && !grabbed->isEditing();
+    m_autoScrollArmed = event->button() == Qt::LeftButton && grabbed && !grabbed->isEditing() && grabbed->node()->parent;
 }
 
 void MindMapView::mouseReleaseEvent(QMouseEvent *event) {
@@ -140,8 +154,7 @@ void MindMapView::mouseReleaseEvent(QMouseEvent *event) {
 void MindMapView::mouseMoveEvent(QMouseEvent *event) {
     if (m_panning) {
         const QPoint delta = event->pos() - m_lastPan; m_lastPan = event->pos();
-        horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
-        verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+        scrollByPixels(-delta);
         event->accept(); return;
     }
     if (m_coalesceDragMoves && m_autoScrollArmed && (event->buttons() & Qt::LeftButton)) {
@@ -213,13 +226,7 @@ void MindMapView::autoScrollTick() {
     if (!m_autoScrollArmed || !scene() || !scene()->mouseGrabberItem()) { stopAutoScroll(); return; }
     const QPoint step = autoScrollStep(m_autoScrollPos);
     if (step.isNull()) { m_autoScrollTimer.stop(); return; }
-    // Le barre scorrono solo dentro l'area della scena: la si allarga quanto serve perche' il
-    // passo sia possibile. MindMapScene::updateSceneRect() la ricalcola al rilascio.
-    const QRectF visible = mapToScene(viewport()->rect()).boundingRect();
-    const QRectF next = visible.translated(step.x() / transform().m11(), step.y() / transform().m22());
-    if (!sceneRect().contains(next)) scene()->setSceneRect(sceneRect().united(next));
-    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + step.x());
-    verticalScrollBar()->setValue(verticalScrollBar()->value() + step.y());
+    scrollByPixels(step);
     // Il mouse e' fermo ma la mappa si e' spostata sotto: si ripete il movimento perche' il nodo
     // (o il suo bordo) segua il puntatore.
     QMouseEvent move(QEvent::MouseMove, QPointF(m_autoScrollPos), mapToGlobal(QPointF(m_autoScrollPos)),

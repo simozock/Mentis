@@ -33,6 +33,7 @@ class GanttView;
 class QAction;
 class QColor;
 class QComboBox;
+class QSpacerItem;
 class QDoubleSpinBox;
 class QDockWidget;
 class QGridLayout;
@@ -86,6 +87,8 @@ public:
     // FEAT-093: the guided tour (created at the first use); main() offers it at the first start.
     class GuidedTour *tour();
     void offerTourAtFirstStart();
+    // The top bar's middle groups centred on the bar (user, 2026-12-05).
+    void balanceTopBar();
     // The map given on the command line ("Mentis <file>"). A map from outside is copied into the
     // Mentis folder first (FEAT-105), unless inPlace (an agent's map, "Mentis --in-place <file>").
     void openAtStart(const QString &path, bool inPlace = false);
@@ -430,6 +433,9 @@ private:
     QStackedWidget *m_workspacePages = nullptr;
     QGridLayout *m_recentGrid;
     QHBoxLayout *m_topBarLayout = nullptr;
+    QSpacerItem *m_topBarLeftBalance = nullptr;   // owned by m_topBarLayout; see balanceTopBar
+    QSpacerItem *m_topBarRightBalance = nullptr;
+    bool m_topBarBalancePending = false;
     QHBoxLayout *m_inspectorTitleLayout = nullptr;
     QWidget *m_windowControls = nullptr;
     QWidget *m_panelWindowControls = nullptr;  // controlli fissi nell'intestazione del pannello (2026-10-14)
@@ -474,6 +480,7 @@ private:
     QLabel *m_nodeCountLabel = nullptr;
     QComboBox *m_zoomCombo = nullptr;
     QComboBox *m_sheetCombo = nullptr;
+    QToolButton *m_deleteSheetButton = nullptr;  // off with a single sheet
     class TopicTools *m_topicTools = nullptr;  // FEAT-072 F3
     std::optional<MindMapModel::TopicStyle> m_copiedStyle;  // FEAT-085: for the session, any sheet or file
     bool m_formatPainter = false;
@@ -504,8 +511,7 @@ private:
     int m_outlineZoom = 100;  // zoom della pagina outliner, separato da quello della mappa
     QLabel *m_mapSubtitle = nullptr;
     QToolButton *m_saveStateButton = nullptr;
-    QPushButton *m_outlineToggle = nullptr;  // first view button: Outliner or Mind map
-    QPushButton *m_ganttToggle = nullptr;    // second: Gantt or Outliner (FEAT-075)
+    QComboBox *m_viewSelect = nullptr;  // top bar: Mind map, Outliner, Gantt (FEAT-075)
     QComboBox *m_ganttScale = nullptr;       // Days / Weeks / Months, in place of the zoom
     QWidget *m_ganttGroup = nullptr;         // top bar group of the Gantt: Critical path
     GanttView *m_ganttView = nullptr;

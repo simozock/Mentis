@@ -828,7 +828,7 @@ void NodeStyleTest::textDefaultsFollowTheRole() {
     QVERIFY(m_first->fontFamily.isEmpty());
     QVERIFY(!m_first->italic && !m_first->underline && !m_first->strikeOut);
     QCOMPARE(m_first->textCase, TextCase::Nessuna);
-    QCOMPARE(m_first->textAlign, TextAlign::Sinistra);
+    QCOMPARE(m_first->textAlign, TextAlign::Centro);
     // Una scelta vale solo per quel nodo, non per i figli (come riempimento e bordo).
     QVERIFY(m_model->setStyle({m_first}, StyleProperty::FontSize, 24));
     QCOMPARE(m_first->fontSize, 24.0);

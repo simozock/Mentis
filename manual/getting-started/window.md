@@ -12,9 +12,9 @@ The map fills the window; the commands float around it in small groups.
 4. **Add sibling** and **Add a child to the selected node**.
 5. **Relationship**, **Summary**, **Boundary**, **Insert content**: arrows, brackets, frames, and
    notes, links, labels, tasks, stickers, files and more.
-6. **Fit to window**: the whole map in view.
-7. **Focus mode**: the map only, full screen.
-8. **User manual**: this manual (<kbd>F1</kbd>).
+6. **User manual**: this manual (<kbd>F1</kbd>).
+7. **Fit to window**: the whole map in view.
+8. **Focus mode**: the map only, full screen.
 9. **Present**: the map as a slide show.
 10. **Markers and stickers**: icons and pictures for topics.
 11. **Side panel**: the **Format panel**: the style of the selected topics, or of the map (type,

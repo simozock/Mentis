@@ -16,6 +16,8 @@ class MapLibrary : public QObject {
     QML_ELEMENT
     Q_PROPERTY(QVariantList maps READ maps NOTIFY mapsChanged)
     Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
+    // FEAT-136: the folder's name for the user (a picked folder's path is a content:// URI).
+    Q_PROPERTY(QString folderName READ folderName NOTIFY folderChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     // FEAT-107: the Home shows one folder level at a time, as the desktop's (FEAT-105 decision 6).
     Q_PROPERTY(QString shown READ shown NOTIFY shownChanged)
@@ -30,7 +32,8 @@ public:
     MapLibrary(const QString &folder, QObject *parent);
 
     QString folder() const { return m_folder; }
-    // The .mentis files of the level shown, the most recently changed first: {name, path, url, modified}.
+    QString folderName() const;
+    // The .mentis files of the level shown, the most recently changed first: {name, path, modified}.
     QVariantList maps() const { return m_maps; }
     // The subfolders of the level shown, by name: {name, path, color} (color "" = none).
     QVariantList folders() const { return m_folders; }
@@ -70,9 +73,16 @@ public:
     // The local path to open for this URL: a file of the storage as it is, anything else (another
     // local file, a content:// URI) copied into the storage first. A copy with the same name and
     // the same bytes is reused; a different one gets a free name. Empty on failure (lastError).
-    // created: set when a new copy was written.
+    // created: set when a new copy was written. FEAT-136: a map of a content folder comes back as
+    // its working copy (openable).
     QString localCopy(const QUrl &url, bool *created = nullptr);
-    // Removes a copy made by localCopy that turned out not to be a map.
+    // The path to open for a map of the folder: itself, or for a content folder its working copy
+    // (WorkingCopies::open). Empty on failure (lastError).
+    Q_INVOKABLE QString openable(const QString &map);
+    // FEAT-136: the working copies with changes not in the folder yet are written back (the map
+    // closed, the app started); the messages of those that failed, also in lastError.
+    Q_INVOKABLE QString writeBackPending();
+    // Removes a copy made by localCopy that turned out not to be a map (a working copy with its original).
     bool discard(const QString &path);
 
 signals:

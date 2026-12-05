@@ -35,6 +35,20 @@ MapSnapshot::MapSnapshot(MindMapModel *model, bool writePositions) : m_writePosi
         for (const auto &child : node->children) measureBranch(child.get());
     };
     measureBranch(model->root());
+    // FEAT-043 Justify, as MindMapScene::justifyLevels: the measures above are the natural widths.
+    if (model->sheetStyle.justify) {
+        const QHash<const MindNode *, qreal> widths = MapLayout::justifiedWidths(model->root(), [this](const MindNode *node) -> qreal {
+            const auto it = m_geometries.find(node);
+            return it == m_geometries.end() ? -1 : it->second->textRect().width();
+        });
+        for (auto it = widths.cbegin(); it != widths.cend(); ++it) {
+            NodeGeometry *geometry = m_geometries.at(it.key()).get();
+            geometry->setJustifiedWidth(it.value());
+            geometry->updateText();
+            geometry->updateNotePreview(QFont());
+            geometry->updateLabelLayout();
+        }
+    }
     for (const MindNode *topic : model->summaryTopics()) measureBranch(topic);  // FEAT-115 step 2
     m_layout = std::make_unique<MapLayout>(model);
     m_layout->geometryOf = [this](const MindNode *node) -> const NodeGeometry * {
@@ -65,7 +79,7 @@ MapSnapshot::MapSnapshot(MindMapModel *model, bool writePositions) : m_writePosi
     };
     m_layout->collectBoundaryRuns();
     m_layout->computeAutoPositions();
-    place(model->root(), QPointF(), false);
+    place(model->root());
     addSummaries(model);  // before the boundaries, which may hold a summary topic's subtopics
     addBranches(model);
     addBoundaries(model);
@@ -122,7 +136,7 @@ void MapSnapshot::addSummaries(MindMapModel *model) {
         // reads the topic's place from the model: it is put back when the positions are not written.
         const QPointF stored = std::exchange(topic->position, position);
         m_layout->layoutSummaryBranch(topic, side == Summaries::Side::Left ? -1 : 1);
-        place(topic, QPointF(), false);
+        place(topic);
         if (!m_writePositions) topic->position = stored;
         m_summaries.append({summary.id, topic, Summaries::bracket(covered, side), ink});
         const qreal half = Summaries::kLineWidth / 2;
@@ -233,39 +247,36 @@ const MapSnapshot::Relation *MapSnapshot::relationOf(const QString &id) const {
     return nullptr;
 }
 
-void MapSnapshot::place(MindNode *node, const QPointF &inheritedOffset, bool hidden) {
-    // MindMapScene::placeBranch: a table cell takes no hand move; a topic the layout does not place
-    // (a floating one) keeps its stored position and passes no move on.
-    const auto autoPosition = m_layout->autoPositions().constFind(node);
-    const bool tableCell = isTableCell(node);
-    QPointF offset;
-    QPointF position = node->position;
-    if (autoPosition != m_layout->autoPositions().cend()) {
-        // FEAT-115 step 2: a summary topic stands where its bracket puts it (syncSummaryItems).
-        offset = inheritedOffset + (tableCell || node->summaryTopic ? QPointF() : node->manualOffset);
-        position = autoPosition.value() + offset;
-        if (m_writePositions) node->position = position;
-    }
-    if (!hidden) {
-        const NodeGeometry *geometry = m_geometries.at(node).get();
-        QRectF pills;  // FEAT-114
-        for (const QRectF &pill : geometry->labelRects()) pills = pills.united(pill.translated(position));
-        m_topicIndex.insert(node, m_topics.size());
-        auto cell = m_layout->tableLook(node, m_layout->nodeById);
-        if (cell) {
-            cell->rect.translate(position);
-            if (!cell->frame.isNull()) cell->frame.translate(position);
-            m_bounds = m_bounds.united(cell->rect.united(cell->frame).adjusted(-1, -1, 1, 1));  // NodeItem: the cell with its border
+void MapSnapshot::place(MindNode *top) {
+    // MindMapScene::placeBranch: MapLayout::placedPositions (FEAT-043); a topic the layout does not
+    // place keeps its stored position. FEAT-115 step 2: a summary topic stands where its bracket puts it.
+    const QHash<MindNode *, QPointF> placed = m_layout->placedPositions(top);
+    const std::function<void(MindNode *, bool)> visit = [&](MindNode *node, bool hidden) {
+        const auto at = placed.constFind(node);
+        const QPointF position = at == placed.cend() ? node->position : at.value();
+        if (at != placed.cend() && m_writePositions) node->position = position;
+        if (!hidden) {
+            const NodeGeometry *geometry = m_geometries.at(node).get();
+            QRectF pills;  // FEAT-114
+            for (const QRectF &pill : geometry->labelRects()) pills = pills.united(pill.translated(position));
+            m_topicIndex.insert(node, m_topics.size());
+            auto cell = m_layout->tableLook(node, m_layout->nodeById);
+            if (cell) {
+                cell->rect.translate(position);
+                if (!cell->frame.isNull()) cell->frame.translate(position);
+                m_bounds = m_bounds.united(cell->rect.united(cell->frame).adjusted(-1, -1, 1, 1));  // NodeItem: the cell with its border
+            }
+            m_topics.append({node, position, geometry->normalBoundingRect().translated(position), geometry, pills, cell});
+            m_bounds = m_bounds.united(pills);
+            m_bounds = m_bounds.united(m_topics.last().bounds);
         }
-        m_topics.append({node, position, geometry->normalBoundingRect().translated(position), geometry, pills, cell});
-        m_bounds = m_bounds.united(pills);
-        m_bounds = m_bounds.united(m_topics.last().bounds);
-    }
-    for (const auto &child : node->children) {
-        // MindMapScene::applyCollapse: a collapsed topic hides its branches, not its floating topics.
-        const bool childHidden = hidden || (!child->floating && MapLayout::childrenHidden(node));
-        place(child.get(), offset, childHidden);
-    }
+        for (const auto &child : node->children) {
+            // MindMapScene::applyCollapse: a collapsed topic hides its branches, not its floating topics.
+            const bool childHidden = hidden || (!child->floating && MapLayout::childrenHidden(node));
+            visit(child.get(), childHidden);
+        }
+    };
+    visit(top, false);
 }
 
 const MapSnapshot::Topic *MapSnapshot::topicAt(const QPointF &mapPoint) const {
@@ -280,9 +291,7 @@ const MapSnapshot::Topic *MapSnapshot::topicOf(const MindNode *node) const {
 }
 
 bool MapSnapshot::isTableCell(const MindNode *node) const {
-    // MindMapScene::isTableCell.
-    const auto cell = m_layout->tableCells().constFind(node->id);
-    return (cell != m_layout->tableCells().cend() && cell->owner != node->id) || m_layout->tableFrames().contains(node->id);
+    return m_layout->isTableCell(node);  // as MindMapScene::isTableCell
 }
 
 void MapSnapshot::addBranches(const MindMapModel *model) {

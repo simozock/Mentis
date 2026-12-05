@@ -21,6 +21,7 @@
 namespace {
 
 const QString kNameShareKey = QStringLiteral("gantt/mobileNameShare");  // user's request 2026-11-22
+const QString kPanelShareKey = QStringLiteral("gantt/mobilePanelShare");  // user's request 2026-11-28
 
 // Kept while the app runs, shared by every Gantt (as the outline's zoom), 100 % at each start.
 int s_zoomPercent = 100;
@@ -58,6 +59,7 @@ MobileGantt::MobileGantt(QQuickItem *parent) : QQuickPaintedItem(parent) {
     m_canvas.setZoomPercent(s_zoomPercent);
     m_canvas.setCriticalShown(QSettings().value(QStringLiteral("gantt/critical"), true).toBool());
     m_nameShare = std::clamp(QSettings().value(kNameShareKey, kDefaultNameShare).toReal(), 0.0, 1.0);
+    m_panelShare = std::min(QSettings().value(kPanelShareKey, -1).toReal(), 1.0);
     m_canvas.updateRange();
     readColumns();
 }
@@ -852,6 +854,12 @@ void MobileGantt::paintNames(QPainter *painter) {
             painter->drawText(QRectF(left, 0, room, kHeaderHeight / 2.0), Qt::AlignLeft | Qt::AlignVCenter,
                               headerMetrics.elidedText(compared, Qt::ElideRight, room));
     }
+    // A line at each column's right edge, header and rows, as a spreadsheet's (user's request 2026-11-28).
+    painter->setPen(colors.grid);
+    for (int i = 0; i < m_fields.size(); ++i) {
+        const qreal x = std::floor(m_lefts.at(i) + fieldWidth(m_fields.at(i))) - 0.5;
+        if (x < table - 1) painter->drawLine(QPointF(x, 0), QPointF(x, height()));
+    }
     painter->setPen(colors.headerLine);
     painter->drawLine(QPointF(0, kHeaderHeight - 0.5), QPointF(table, kHeaderHeight - 0.5));
     painter->drawLine(QPointF(table - 0.5, 0), QPointF(table - 0.5, height()));  // the table's edge against the chart
@@ -923,19 +931,15 @@ qreal MobileGantt::fieldWidth(GanttColumns::Field field) const {
 }
 
 void MobileGantt::layoutColumns() {
-    qreal others = 0;
-    for (const GanttColumns::Field field : std::as_const(m_fields))
-        if (field != GanttColumns::Field::Name) others += fieldWidth(field);
-    const qreal room = width() - kMinChart;  // what the chart leaves to the table
-    m_nameWidth = std::max<qreal>(kMinName, std::round(width() * m_nameShare));
-    if (m_nameWidth + others > room) m_nameWidth = std::max<qreal>(kMinName, std::round(room - others));
-    m_tableWidth = std::min(m_nameWidth + others, std::max(m_nameWidth, room));
+    m_nameWidth = std::max<qreal>(kMinColumn, std::round(width() * m_nameShare));
     m_lefts.clear();
     qreal left = 0;
     for (const GanttColumns::Field field : std::as_const(m_fields)) {
         m_lefts.append(left);
         left += fieldWidth(field);
     }
+    const qreal panel = m_panelShare < 0 ? left : std::round(width() * m_panelShare);
+    m_tableWidth = std::clamp<qreal>(panel, kMinPanel, std::max<qreal>(kMinPanel, width() - kMinChart));
 }
 
 void MobileGantt::paintCells(QPainter *painter, int row, qreal top) {
@@ -991,13 +995,13 @@ qreal MobileGantt::nameRight() const { return columnLeft(int(GanttColumns::Field
 
 void MobileGantt::setNameWidth(qreal nameWidth, bool save) {
     if (width() <= 0) return;
-    qreal others = 0;
-    for (const GanttColumns::Field field : std::as_const(m_fields))
-        if (field != GanttColumns::Field::Name) others += fieldWidth(field);
-    // Never past the room the chart and the other columns leave (layoutColumns would narrow it back).
-    const qreal widest = std::max<qreal>(kMinName, width() - kMinChart - others);
-    m_nameShare = std::clamp<qreal>(nameWidth, kMinName, widest) / width();
+    // Its right edge never past what the chart's kMinChart leaves, so its grip stays on screen.
+    const qreal left = columnLeft(int(GanttColumns::Field::Name));
+    const qreal widest = std::max<qreal>(kMinColumn, width() - kMinChart - left);
+    const qreal next = std::round(std::clamp<qreal>(nameWidth, kMinColumn, widest));
+    m_nameShare = next / width();
     if (save) QSettings().setValue(kNameShareKey, m_nameShare);
+    followEdge(left + next, save);
     layoutColumns();
     emit layoutChanged();
     update();
@@ -1006,14 +1010,28 @@ void MobileGantt::setNameWidth(qreal nameWidth, bool save) {
 void MobileGantt::setColumnWidth(int field, qreal columnWidth, bool save) {
     const auto column = GanttColumns::Field(field);
     if (width() <= 0 || !m_widths.contains(column) || !m_fields.contains(column)) return;
-    qreal others = 0;
-    for (const GanttColumns::Field shown : std::as_const(m_fields))
-        if (shown != GanttColumns::Field::Name && shown != column) others += fieldWidth(shown);
-    // Never past what the chart's 48 px and Name's 96 px leave, so the column's grip stays on screen.
-    const qreal widest = std::max<qreal>(GanttColumns::kMinWidth, width() - kMinChart - kMinName - others);
-    const qreal next = std::round(std::clamp<qreal>(columnWidth, GanttColumns::kMinWidth, widest));
+    const qreal left = columnLeft(field);
+    const qreal widest = std::max<qreal>(kMinColumn, width() - kMinChart - left);
+    const qreal next = std::round(std::clamp<qreal>(columnWidth, kMinColumn, widest));
     m_widths.insert(column, next);
     if (save) GanttColumns::setWidth(column, int(next));
+    followEdge(left + next, save);
+    layoutColumns();
+    emit layoutChanged();
+    update();
+}
+
+void MobileGantt::followEdge(qreal edge, bool save) {
+    if (m_panelShare < 0 || edge <= m_tableWidth) return;  // a panel as wide as its columns follows them anyway
+    m_panelShare = edge / width();
+    if (save) QSettings().setValue(kPanelShareKey, m_panelShare);
+}
+
+void MobileGantt::setPanelWidth(qreal panelWidth, bool save) {
+    if (width() <= 0) return;
+    const qreal widest = std::max<qreal>(kMinPanel, width() - kMinChart);
+    m_panelShare = std::round(std::clamp<qreal>(panelWidth, kMinPanel, widest)) / width();
+    if (save) QSettings().setValue(kPanelShareKey, m_panelShare);
     layoutColumns();
     emit layoutChanged();
     update();

@@ -258,6 +258,8 @@ signals:
     // FEAT-015: trascinamento strutturale (il nodo non si sposta): punto della scena sotto il
     // mouse e fine (dropped falso = annullato con Esc).
     void reorderMoved(NodeItem *item, const QPointF &scenePos);
+    // FEAT-058: a floating topic moved by hand; the scene shows where it would attach.
+    void floatingMoved(NodeItem *item, const QPointF &scenePos);
     void reorderFinished(NodeItem *item, const QPointF &scenePos, bool dropped);
     void imagePlacementChanged(NodeItem *item);
     void titleEdited(NodeItem *item, const QString &text, const QString &html);
@@ -418,6 +420,9 @@ private:
     void setDragFade(bool active);
     bool m_dragFaded = false;
     bool m_reordering = false;  // FEAT-015
+    bool m_panningView = false;  // the central topic is being dragged: the view scrolls
+    QPointF m_lastPanScreenPos;
+    bool movesByHand() const;
     QString m_loadedImagePath;
     QSizeF m_loadedImageSize;
     bool m_loadedOutline = false;  // FEAT-051: contorno dell'adesivo nei pixel caricati

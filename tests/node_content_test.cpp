@@ -33,6 +33,7 @@ private slots:
     void cleanupTestCase();
     void init();
     void imageAndTextSitInsideInFourLayouts();
+    void textUnderAWideImageFollowsItsAlignment();
     void imageOnlyNodeAndLinksOnTheRight();
     void insertedImageFitsTheNode();
     void handlesResizeWithLockedProportions();
@@ -322,4 +323,30 @@ void NodeContentTest::layoutOfThousandNodesWithImages() {
 }
 
 QTEST_MAIN(NodeContentTest)
+// User's report 2026-11-30: under an image wider than the text, the text stayed centred whatever its
+// alignment. The text block now goes to the side it is aligned to (FEAT-022).
+void NodeContentTest::textUnderAWideImageFollowsItsAlignment() {
+    MindNode *node = addNodeWithImage(QStringLiteral("Hi"), {300, 100}, MindNode::ImagePlacement::Above);
+    NodeItem *item = itemFor(node);
+    QVERIFY(item);
+    const QRectF image = item->imageBounds();
+    const qreal pad = item->geometry().padX();
+    node->textAlign = TextAlign::Sinistra;
+    m_scene->updateNode(node);
+    QVERIFY(qAbs(item->titleArea().left() + pad - image.left()) < 0.5);
+    node->textAlign = TextAlign::Destra;
+    m_scene->updateNode(node);
+    QVERIFY(qAbs(item->titleArea().right() - pad - image.right()) < 0.5);
+    node->textAlign = TextAlign::Centro;
+    m_scene->updateNode(node);
+    QVERIFY(qAbs(item->titleArea().center().x() - image.center().x()) < 0.5);
+    // The plain block inside a box wider than the text keeps the padding on its side.
+    const QRectF box(0, 0, 300, 40);
+    QCOMPARE(item->geometry().plainTextLeft(box, 100), 150 - 50.0);
+    node->textAlign = TextAlign::Destra;
+    QCOMPARE(item->geometry().plainTextLeft(box, 100), 300 - pad - 100);
+    node->textAlign = TextAlign::Sinistra;
+    QCOMPARE(item->geometry().plainTextLeft(box, 100), pad);
+}
+
 #include "node_content_test.moc"

@@ -11,6 +11,7 @@
 #include "nodeitem.h"
 #include "performance.h"
 #include "toggleswitch.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -48,7 +49,6 @@ private:
     MindNode *addNode(const QString &title);
     NodeItem *itemFor(const MindNode *node) const;
     QAction *actionWithText(const QString &text) const;
-    QPushButton *outlinerButton() const;
     void flushHistory();
     void undo();
 
@@ -126,12 +126,6 @@ QAction *LabelsTest::actionWithText(const QString &text) const {
     for (auto *menu : m_window->findChildren<QMenu *>())
         for (auto *action : menu->actions())
             if (action->text().section(QLatin1Char('\t'), 0, 0) == text) return action;  // FEAT-041 stage B: the key after a tab
-    return nullptr;
-}
-
-QPushButton *LabelsTest::outlinerButton() const {
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) return button;
     return nullptr;
 }
 
@@ -298,9 +292,7 @@ void LabelsTest::outlinerShowsThePillsBelowTheRow() {
     MindNode *tagged = addNode(QStringLiteral("Con etichette sotto"));
     tagged->labels = {QStringLiteral("Esame"), QStringLiteral("Urgente")};
     m_scene->updateNode(tagged);
-    QPushButton *outliner = outlinerButton();
-    QVERIFY(outliner);
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
@@ -334,7 +326,7 @@ void LabelsTest::outlinerShowsThePillsBelowTheRow() {
     QVERIFY2(field->geometry().bottom() < taggedRow.bottom() - 8 - 20, qPrintable(QStringLiteral("%1").arg(field->geometry().bottom())));
     QTest::keyClick(field, Qt::Key_Escape);
     QApplication::processEvents();
-    outliner->click();
+    chooseView(&*m_window, QStringLiteral("Mind map"));
     QApplication::processEvents();
 }
 
@@ -402,10 +394,10 @@ void LabelsTest::snapshotForVisualReview() {
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/labels-highlight.png")));
     m_scene->setLabelHighlight({});
-    outlinerButton()->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/labels-outliner.png")));
-    outlinerButton()->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Mind map")));
 }
 
 QTEST_MAIN(LabelsTest)

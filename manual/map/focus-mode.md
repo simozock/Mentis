@@ -8,7 +8,7 @@ Focus mode fills the whole screen with Mentis: no taskbar, no other windows.
 
 ## Turn it on
 
-Click **Focus mode** at the top right (the lotus, next to **Fit to window**), or press
+Click **Focus mode** at the top right (the lotus, between **Fit to window** and **Present**), or press
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>.
 
 Or: **Main menu** › **View** › **Focus mode**.

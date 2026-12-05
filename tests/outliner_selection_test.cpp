@@ -6,6 +6,7 @@
 #include "mainwindow.h"
 #include "mapfolder.h"
 #include "mindmapmodel.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -89,11 +90,7 @@ void OutlinerSelectionTest::initTestCase() {
     auto *pages = qobject_cast<QStackedWidget *>(m_window->centralWidget());
     QVERIFY(pages);
     pages->setCurrentIndex(1);
-    QPushButton *outlinerButton = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outlinerButton = button;
-    QVERIFY(outlinerButton);
-    outlinerButton->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     for (auto *tree : m_window->findChildren<QTreeView *>())
         if (tree->isVisible() && tree->model()) m_tree = tree;
     QVERIFY(m_tree);
@@ -303,11 +300,7 @@ void OutlinerSelectionTest::rootTitleWholeAfterOpeningFile() {
     QVERIFY(open);
     open->trigger();
     QApplication::processEvents();
-    QPushButton *outlinerButton = nullptr;
-    for (auto *button : window.findChildren<QPushButton *>())
-        if (button->isVisible() && button->text() == QStringLiteral("Outliner")) outlinerButton = button;
-    QVERIFY(outlinerButton);
-    outlinerButton->click();
+    QVERIFY(chooseView(&window, QStringLiteral("Outliner")));
     QApplication::processEvents();
 
     QPlainTextEdit *root = nullptr;

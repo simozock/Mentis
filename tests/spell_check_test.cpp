@@ -8,6 +8,7 @@
 #include "nodeitem.h"
 #include "performance.h"
 #include "spellchecker.h"
+#include "view_select.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -290,11 +291,7 @@ void SpellCheckTest::noDictionary() {
 
 void SpellCheckTest::outlinerField() {
     MindNode *node = addNode(QStringLiteral("ciao mondoo"));
-    QPushButton *toggle = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) toggle = button;
-    QVERIFY(toggle);
-    toggle->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QTreeView *tree = nullptr;
     for (auto *view : m_window->findChildren<QTreeView *>())
@@ -338,10 +335,7 @@ void SpellCheckTest::outlinerField() {
     QTest::keyClick(field, Qt::Key_Return);
     QApplication::processEvents();
     QCOMPARE(node->title, QStringLiteral("ciao mondo"));
-    toggle = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Mind map")) toggle = button;
-    if (toggle) toggle->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Mind map")));
     QApplication::processEvents();
 }
 

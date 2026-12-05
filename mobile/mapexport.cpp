@@ -8,6 +8,7 @@
 #include "mappages.h"
 #include "mapsnapshot.h"
 #include "mindmapmodel.h"
+#include "workingcopies.h"
 #include "mobileshare.h"
 #include "pitch.h"
 #include "pitchexport.h"
@@ -157,17 +158,35 @@ bool MapExport::prepare(const QUrl &url) {
         setError(m_library->lastError());
         return false;
     }
+    return openFile(path, created);
+}
+
+bool MapExport::prepareEntry(const QString &map) {
+    finish();
+    setError(QString());
+    if (!m_library) return false;
+    const QString path = m_library->openable(map);
+    if (path.isEmpty()) {
+        setError(m_library->lastError());
+        return false;
+    }
+    return openFile(path, false);
+}
+
+bool MapExport::openFile(const QString &path, bool created) {
     auto document = std::make_unique<Document>();
     // As MobileMap::open: the integrity check only when SQLite left a journal.
     const bool integrityCheck = QFileInfo::exists(path + QStringLiteral("-journal")) || QFileInfo::exists(path + QStringLiteral("-wal"));
     const Document::Result result = document->open(path, integrityCheck);
     if (!result.ok) {
         if (created) m_library->discard(path);
+        else WorkingCopies::release(path);
         setError(result.fileLocked ? mapText("The file is already open in another Mentis window.") : result.error);
         return false;
     }
     m_document = std::move(document);
     m_copy = created ? path : QString();
+    m_opened = path;
     emit preparedChanged();
     return true;
 }
@@ -177,7 +196,9 @@ void MapExport::finish() {
     m_document->close();  // nothing was changed: no save, the lock is released
     m_document.reset();
     if (!m_copy.isEmpty() && m_library) m_library->discard(m_copy);
+    else WorkingCopies::release(m_opened);  // nothing changed: not pending, removed
     m_copy.clear();
+    m_opened.clear();
     emit preparedChanged();
 }
 

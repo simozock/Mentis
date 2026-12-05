@@ -112,7 +112,7 @@ UNSIGNED=$(find "$BUILD" -name "*.apk" -path "*outputs/apk/*" | head -n 1)
 mkdir -p "$OUT"
 COMMIT=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo local)
 APK="$OUT/MentisMobile-$QT_ABI-$COMMIT$SUFFIX.apk"
-"$TOOLS/zipalign.exe" -f -p 4 "$UNSIGNED" "$OUT/aligned.apk"
+"$TOOLS/zipalign.exe" -f -P 16 4 "$UNSIGNED" "$OUT/aligned.apk"  # 16 KB pages (FEAT-136)
 "$TOOLS/apksigner.bat" sign --ks "$KEYSTORE" --ks-pass pass:mentis-test --key-pass pass:mentis-test --out "$APK" "$OUT/aligned.apk"
 rm -f "$OUT/aligned.apk" "$APK.idsig"
 echo "APK: $APK"

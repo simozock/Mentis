@@ -6,6 +6,7 @@
 #include "mindmapscene.h"
 #include "mindmapview.h"
 #include "tour.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -54,11 +55,6 @@ private:
     static QPushButton *button(QWidget *bubble, const QString &text) {
         for (auto *button : bubble->findChildren<QPushButton *>())
             if (button->isVisible() && button->text() == text) return button;
-        return nullptr;
-    }
-    QPushButton *viewButton(const QString &text) const {
-        for (auto *candidate : m_window->findChildren<QPushButton *>())
-            if (candidate->isVisible() && candidate->text() == text) return candidate;
         return nullptr;
     }
     // The control is inside a hole of the veil, not dimmed.
@@ -326,7 +322,7 @@ void TourTest::offeredOnceAtTheFirstStart() {
 void TourTest::outlinerTourOfferedAtItsFirstOpening() {
     startOnPracticeMap();
     QSettings().remove(QStringLiteral("tour"));  // the map's tour showed the outliner already
-    viewButton(QStringLiteral("Outliner"))->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QVERIFY(tour()->isRunning());
     QCOMPARE(tour()->kind(), GuidedTour::Kind::Outliner);
     button(tour()->bubble(), QStringLiteral("Show me"))->click();
@@ -336,16 +332,16 @@ void TourTest::outlinerTourOfferedAtItsFirstOpening() {
     QVERIFY(!tour()->isRunning());
 
     // Not offered again; Not now leaves the Gantt's for the Help menu.
-    viewButton(QStringLiteral("Mind map"))->click();
-    viewButton(QStringLiteral("Outliner"))->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Mind map")));
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QVERIFY(!tour()->isRunning());
-    viewButton(QStringLiteral("Gantt"))->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Gantt")));
     QCOMPARE(tour()->kind(), GuidedTour::Kind::Gantt);
     button(tour()->bubble(), QStringLiteral("Not now"))->click();
     QVERIFY(!tour()->isRunning());
     TourSettings::setTipsEnabled(false);
     QSettings().remove(QStringLiteral("tour/seen"));
-    viewButton(QStringLiteral("Outliner"))->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QVERIFY(!tour()->isRunning());  // tips off: no offer
     TourSettings::setTipsEnabled(true);
 }

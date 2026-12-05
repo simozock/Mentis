@@ -76,6 +76,7 @@ class MobileGantt : public QQuickPaintedItem {
     Q_PROPERTY(QString dropId READ dropId NOTIFY rowDragChanged)
     Q_PROPERTY(int dropPlace READ dropPlace NOTIFY rowDragChanged)
     Q_PROPERTY(int headerHeight READ headerHeight CONSTANT)
+    Q_PROPERTY(int rowHeight READ rowHeight CONSTANT)  // for the arrows' scrolling (GanttChartView.selectRow)
 
 public:
     static constexpr int kRowHeight = GanttCanvas::kRowHeight;
@@ -104,11 +105,13 @@ public:
     void setContentY(qreal y);
     qreal contentWidth() const;   // the Name column and every day of the chart
     qreal contentHeight() const;  // the header and every row
-    // Name keeps its share of the width (40% by default; dragged on the header, user's request
-    // 2026-11-22) while the chart keeps kMinChart; then it narrows to kMinName; past that the last
-    // columns are cut at the chart's edge (stage F, user 2026-11-16).
+    // The frozen panel and its columns sized as a spreadsheet's (user's request 2026-11-28): each
+    // column its own width (Name a share of the view's, 40% by default), at least kMinColumn, its
+    // texts elided; the panel as wide as its columns until its own grip sets it (kMinPanel up to
+    // what leaves the chart kMinChart). Columns past its edge are cut; one dragged past it widens it.
     static constexpr int kMinChart = 48;
-    static constexpr int kMinName = 96;
+    static constexpr int kMinPanel = 96;
+    static constexpr int kMinColumn = GanttColumns::kMinWidth;
     static constexpr int kCellPadding = 8;
     static constexpr qreal kDefaultNameShare = 0.4;
     qreal nameWidth() const { return m_nameWidth; }
@@ -116,6 +119,8 @@ public:
     qreal nameRight() const;
     // Name's width dragged on the header's grip; `save` (on release) keeps its share in the settings.
     Q_INVOKABLE void setNameWidth(qreal width, bool save);
+    // The panel's width dragged on its edge's grip; `save` (on release) keeps its share.
+    Q_INVOKABLE void setPanelWidth(qreal width, bool save);
     // A movable column's width dragged on its grip (user's request 2026-11-23); `save` (on release)
     // keeps it in the desktop's setting (GanttColumns::setWidth). Its right edge for the grip.
     Q_INVOKABLE void setColumnWidth(int field, qreal width, bool save);
@@ -200,6 +205,7 @@ public:
     // before or after it, over its middle as its last subtask; never on the lifted branch. The drop
     // moves the topic on the map too, one Undo step.
     static int headerHeight() { return kHeaderHeight; }
+    static int rowHeight() { return kRowHeight; }
     QString liftedId() const { return m_lifted; }
     QString dropId() const { return m_dropId; }
     int dropPlace() const { return m_dropId.isEmpty() ? 0 : int(m_dropPlace) - 1; }
@@ -262,6 +268,7 @@ private:
     void loadBaselines(const GanttPlan &plan, const GanttSchedule &schedule);
     bool editBaselines(const std::function<bool(GanttPlan &)> &change);
     void paintGrip(QPainter *painter);
+    void followEdge(qreal edge, bool save);  // a column dragged past the panel's edge widens it
     void paintRowDrag(QPainter *painter);
     bool startDating(qreal x, qreal y);
     void paintDating(QPainter *painter);
@@ -295,6 +302,7 @@ private:
     QMap<GanttColumns::Field, qreal> m_widths;   // the movable columns' widths, read with the choice
     qreal m_nameWidth = 0;
     qreal m_nameShare = kDefaultNameShare;
+    qreal m_panelShare = -1;  // the panel's share of the width; under 0 as wide as its columns
     qreal m_tableWidth = 0;
     // The last tap on the chart, for the double tap that dates a task.
     QString m_tapId;

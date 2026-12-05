@@ -19,6 +19,7 @@
 #include "tour.h"
 #include "mainwindow.h"
 #include "mindmapmodel.h"
+#include "mindmapview.h"
 #include "modaldialog.h"
 #include "numberfield.h"
 #include "nodestyle.h"
@@ -28,6 +29,7 @@
 #include "resourcesdialog.h"
 #include "shortcuts.h"
 #include "uitheme.h"
+#include "view_select.h"
 
 #include <QAbstractItemModel>
 #include <QApplication>
@@ -929,19 +931,13 @@ void GanttViewTest::viewButtons() {
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     qobject_cast<QStackedWidget *>(window.centralWidget())->setCurrentIndex(1);  // editor page
-    const auto texts = [&window] {
-        QStringList shown;
-        for (const QString &text : {QStringLiteral("Mind map"), QStringLiteral("Outliner"), QStringLiteral("Gantt")})
-            for (auto *button : window.findChildren<QPushButton *>())
-                if (button->text() == text && button->isVisibleTo(&window)) shown.append(text);
-        return shown;
-    };
-    const auto click = [&window](const QString &text) {
-        for (auto *button : window.findChildren<QPushButton *>())
-            if (button->text() == text && button->isVisibleTo(&window)) return button->click(), true;
-        return false;
-    };
-    QCOMPARE(texts(), QStringList({"Outliner", "Gantt"}));
+    // The view select in the top bar (user, 2026-12-05): the three views, the one shown chosen.
+    auto *select = window.findChild<QComboBox *>(QStringLiteral("viewSelect"));
+    QVERIFY(select && select->isVisibleTo(&window));
+    QCOMPARE(select->count(), 3);
+    const auto shown = [select] { return select->currentText(); };
+    const auto click = [&window](const QString &text) { return chooseView(&window, text); };
+    QCOMPARE(shown(), QStringLiteral("Mind map"));
     QVERIFY(click("Gantt"));
     auto *gantt = window.findChild<GanttView *>();
     QVERIFY(gantt && gantt->isVisible());
@@ -997,9 +993,9 @@ void GanttViewTest::viewButtons() {
     gantt->togglePanel();
     model->setTheme(model->paletteId, model->activePalette, model->paletteName, -1, QColor(Qt::white));
     QCOMPARE(gantt->pageColor(), GanttColors::light().page);
-    QCOMPARE(texts(), QStringList({"Mind map", "Outliner"}));
+    QCOMPARE(shown(), QStringLiteral("Gantt"));
     QVERIFY(click("Outliner"));
-    QCOMPARE(texts(), QStringList({"Mind map", "Gantt"}));
+    QCOMPARE(shown(), QStringLiteral("Outliner"));
     QVERIFY(gantt->panel()->isHidden());  // closed, it stays so on the Gantt
     QVERIFY(click("Gantt"));
     QVERIFY(!gantt->panel()->isHidden());  // entered again: open again
@@ -1014,7 +1010,8 @@ void GanttViewTest::viewButtons() {
     QCOMPARE(resourcesButton->size(), QSize(32, 32));
     QCOMPARE(resourcesButton->parentWidget(), criticalButton->parentWidget());
     QVERIFY(click("Mind map"));
-    QCOMPARE(texts(), QStringList({"Outliner", "Gantt"}));
+    QCOMPARE(shown(), QStringLiteral("Mind map"));
+    QVERIFY(window.findChild<MindMapView *>()->isVisible());
 }
 
 void GanttViewTest::emptyPlan() {
@@ -1628,8 +1625,7 @@ void GanttViewTest::extrasColumn() {
     MindNode *topic = document->addChild(document->model()->root(), QStringLiteral("Task"));
     topic->webLink = QStringLiteral("https://example.org/");
     topic->notes = QStringLiteral("A note");
-    for (auto *button : window.findChildren<QPushButton *>())
-        if (button->text() == "Gantt" && button->isVisibleTo(&window)) { button->click(); break; }
+    chooseView(&window, QStringLiteral("Gantt"));
     auto *gantt = window.findChild<GanttView *>();
     gantt->refresh();
     QTreeView *windowTable = gantt->table();
@@ -3317,8 +3313,7 @@ void GanttViewTest::copyAndPasteStyleOfTasks() {
     MindNode *b = document->addChild(model->root(), QStringLiteral("B"));
     MindNode *c = document->addChild(model->root(), QStringLiteral("C"));
     QVERIFY(model->setStyle({a, c}, StyleProperty::BranchColor, QColor("#cc0000")));
-    for (auto *button : window.findChildren<QPushButton *>())
-        if (button->text() == "Gantt" && button->isVisibleTo(&window)) { button->click(); break; }
+    chooseView(&window, QStringLiteral("Gantt"));
     auto *gantt = window.findChild<GanttView *>();
     gantt->refresh();
     window.activateWindow();

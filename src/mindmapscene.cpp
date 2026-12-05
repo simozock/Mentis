@@ -261,6 +261,7 @@ void MindMapScene::addNodeRecursive(MindNode *node) {
     item->reorderDrag = [this](const NodeItem *i) { return isReorderDrag(i->node()); };  // FEAT-015
     connect(item, &NodeItem::reorderMoved, this, &MindMapScene::onReorderMoved);
     connect(item, &NodeItem::reorderFinished, this, &MindMapScene::onReorderFinished);
+    connect(item, &NodeItem::floatingMoved, this, &MindMapScene::onFloatingMoved);  // FEAT-058
     connect(item, &NodeItem::collapseToggled, this, [this](NodeItem *i) { emit collapseRequested(i->node()); });
     // Durante il trascinamento anche i rami del nodo (entrante e uscenti) diventano
     // trasparenti come il nodo; al rilascio tornano opachi.
@@ -433,7 +434,7 @@ void MindMapScene::syncSummaryItems() {
                 place(child.get());
             }
         };
-        for (const auto &child : items.topic->children) placeBranch(child.get(), QPointF());
+        placeBranch(items.topic.get());
         place(items.topic.get());
         collapseBranch(items.topic.get(), false);
     }
@@ -493,47 +494,23 @@ void MindMapScene::autoLayout() {
     syncAllItems();
     justifyLevels();
     m_layout.collectBoundaryRuns();  // FEAT-052: after the sizes, which a summary topic's branch needs
-    // B7 (2026-10-13): il layout calcola il posto "automatico" di ogni nodo; poi si aggiunge lo
-    // spostamento fatto a mano (manualOffset), così un nodo trascinato resta dove l'hai messo
-    // rispetto al suo posto anche quando la mappa cambia. I nodi flottanti non sono toccati.
-    // BUG-013 (2026-10-16): lo spostamento vale per tutto il ramo. Prima si aggiungeva solo quello
-    // del nodo, cosi' figli e nipoti di un nodo trascinato restavano al posto automatico e i figli
-    // nuovi nascevano lontano dal genitore.
+    // B7: the layout works out each topic's automatic place; then MapLayout::placedPositions applies
+    // the hand moves (FEAT-043: kept from the parent, the other siblings make room; BUG-013: a branch
+    // follows its moved topic). Floating topics are not touched.
     computeAutoPositions();
-    placeBranch(m_model->root(), QPointF());
+    placeBranch(m_model->root());
     refreshAll();
     applyCollapse();
 }
 
-// FEAT-043 Justify (user's decision 2026-10-24): the shown nodes of each level are as wide as the
-// widest of that level across the sheet, up to the hand-width cap; a width set by hand is widened
-// too. Floating topics, and the nodes an Org chart or Tree table lays out (the grid will join them),
-// are left out with their whole subtree.
+// FEAT-043 Justify: the level widths from MapLayout::justifiedWidths, shared with the phone.
 void MindMapScene::justifyLevels() {
-    QHash<MindNode *, qreal> widths;
-    if (m_model->sheetStyle.justify) {
-        QList<QList<std::pair<NodeItem *, qreal>>> levels;
-        const std::function<void(MindNode *, int)> visit = [&](MindNode *node, int depth) {
-            const MapStructure::Type type = MapStructure::typeOf(node);
-            if (childrenHidden(node) || type == MapStructure::Type::OrgChart || type == MapStructure::Type::TreeTable) return;
-            for (const auto &child : node->children) {
-                NodeItem *item = m_items.value(child.get());
-                if (child->floating || !item) continue;
-                if (levels.size() <= depth) levels.resize(depth + 1);
-                levels[depth].append({item, item->naturalWidth()});
-                visit(child.get(), depth + 1);
-            }
-        };
-        visit(m_model->root(), 0);
-        for (const auto &level : std::as_const(levels)) {
-            qreal widest = 0;
-            for (const auto &[item, natural] : level) widest = std::max(widest, natural);
-            widest = std::min(widest, kMaxManualNodeWidthPx);
-            // The widest node keeps its own layout: as a hand width its text would wrap 10 px earlier.
-            for (const auto &[item, natural] : level)
-                if (widest > natural + 0.5) widths.insert(item->node(), widest);
-        }
-    }
+    QHash<const MindNode *, qreal> widths;
+    if (m_model->sheetStyle.justify)
+        widths = MapLayout::justifiedWidths(m_model->root(), [this](const MindNode *node) -> qreal {
+            NodeItem *item = m_items.value(const_cast<MindNode *>(node));
+            return item ? item->naturalWidth() : -1;
+        });
     m_batchUpdate = true;  // as in syncAllItems: one nodeChanged() for the whole pass
     m_batchMoved = false;
     for (auto it = m_items.cbegin(); it != m_items.cend(); ++it) it.value()->setJustifiedWidth(widths.value(it.key(), 0));
@@ -542,8 +519,7 @@ void MindMapScene::justifyLevels() {
 }
 
 bool MindMapScene::isTableCell(const MindNode *node) const {
-    const auto it = m_layout.tableCells().constFind(node->id);
-    return (it != m_layout.tableCells().cend() && it->owner != node->id) || m_layout.tableFrames().contains(node->id);
+    return m_layout.isTableCell(node);
 }
 
 // FEAT-028: colours from the topics as they are now (a fill set by hand on a cell wins), so a style
@@ -634,19 +610,11 @@ void MindMapScene::computeAutoPositions() {
     }
 }
 
-void MindMapScene::placeBranch(MindNode *node, QPointF inheritedOffset) {
-    const auto autoPosition = m_layout.autoPositions().constFind(node);
-    if (autoPosition == m_layout.autoPositions().cend()) return;  // nodo flottante: resta dov'e', con il suo ramo
-    // FEAT-028: a cell stays in its table (no free position there).
-    const QPointF offset = inheritedOffset + (isTableCell(node) ? QPointF() : node->manualOffset);
-    node->position = autoPosition.value() + offset;
-    for (const auto &child : node->children) placeBranch(child.get(), offset);
-}
-
-QPointF MindMapScene::inheritedOffset(const MindNode *node) {
-    QPointF offset;
-    for (const MindNode *ancestor = node->parent; ancestor; ancestor = ancestor->parent) offset += ancestor->manualOffset;
-    return offset;
+void MindMapScene::placeBranch(MindNode *top) {
+    // FEAT-043: MapLayout::placedPositions (hand moves kept from the parent; a floating topic stays
+    // where it is, with its branch). FEAT-028: a cell stays in its table (no free position there).
+    const QHash<MindNode *, QPointF> placed = m_layout.placedPositions(top);
+    for (auto it = placed.cbegin(); it != placed.cend(); ++it) it.key()->position = it.value();
 }
 
 void MindMapScene::collectFollowers(NodeItem *dragged) {
@@ -668,30 +636,49 @@ void MindMapScene::collectFollowers(NodeItem *dragged) {
 
 void MindMapScene::onDragFinished(NodeItem *item) {
     // B7: un trascinamento (non un clic) diventa uno spostamento manuale per tutti i nodi
-    // selezionati, che si muovono insieme. Si salva la distanza dal posto automatico.
+    // selezionati, che si muovono insieme. FEAT-043 (2026-12-02): si salva la distanza dal genitore,
+    // cosi' il nodo resta dove l'hai messo anche quando i fratelli cambiano.
+    delete std::exchange(m_reorderIndicator, nullptr);
+    if (const ReorderTarget target = std::exchange(m_floatingTarget, {}); item->wasDragged() && target.kind == ReorderTarget::Kind::Child) {
+        emit reorderRequested(item->node(), target.parent, target.row, target.side);  // FEAT-058: attached
+        updateSceneRect();
+        return;
+    }
     if (item->wasDragged()) {
         computeAutoPositions();
         QList<NodeItem *> moved{item};
         for (auto *selected : selectedItems())
             if (auto *nodeItem = qgraphicsitem_cast<NodeItem *>(selected); nodeItem && nodeItem != item) moved.append(nodeItem);
-        // BUG-013: la distanza si misura dal posto automatico gia' spostato con gli antenati, quindi
-        // prima gli antenati (un nodo selezionato insieme a un suo discendente).
-        auto depth = [](const MindNode *node) { int d = 0; for (; node->parent; node = node->parent) ++d; return d; };
-        std::sort(moved.begin(), moved.end(), [&](const NodeItem *a, const NodeItem *b) { return depth(a->node()) < depth(b->node()); });
-        // Each offset is written before the next one is measured: a descendant's inherited offset
-        // reads its ancestors' new ones.
+        const MindNode *root = m_model->root();
+        const bool orgRoot = MapStructure::typeOf(root) == MapStructure::Type::OrgChart;
+        const bool twoSided = MapStructure::directionOf(root) == MapStructure::Direction::BothSides;
+        QList<Document::TopicPlacement> placements;
         for (auto *nodeItem : std::as_const(moved)) {
             MindNode *node = nodeItem->node();
             const auto autoPosition = m_layout.autoPositions().constFind(node);
-            const QPointF offset = node->floating || autoPosition == m_layout.autoPositions().cend()
-                ? node->manualOffset
-                : node->position - autoPosition.value() - inheritedOffset(node);
-            if (m_document) m_document->placeTopics({{node, node->position, offset}});
+            const bool laidOut = !node->floating && node->parent && autoPosition != m_layout.autoPositions().cend();
+            Document::TopicPlacement placement{node, node->position, laidOut ? node->position - node->parent->position : node->manualOffset};
+            // A main topic dropped on the other side of the central topic takes that side, so its
+            // branch grows away from the centre there (left/right; above/below in an org chart).
+            if (laidOut && twoSided && node->parent == root && !m_layout.isTableCell(node)
+                && !MapLayout::laidOnAxis(node)) {
+                const auto sign = [orgRoot](const QPointF &from) {
+                    const qreal along = orgRoot ? from.y() : from.x();
+                    return along > 0 ? 1 : along < 0 ? -1 : 0;
+                };
+                const int was = sign(autoPosition.value() - m_layout.autoPositions().value(const_cast<MindNode *>(root)));
+                const int now = sign(node->position - root->position);
+                if (now != 0 && now != was) placement.side = now;
+            }
+            placements.append(placement);
         }
+        if (m_document) m_document->placeTopics(placements);
         // FEAT-052 point 8: once for all of them, so a boundary dragged whole keeps its topics.
         QList<const MindNode *> placed;
         for (const NodeItem *nodeItem : std::as_const(moved)) placed.append(nodeItem->node());
-        if (m_document && m_document->refitBoundaries(placed)) autoLayout();  // the boundaries' room changed
+        if (m_document) m_document->refitBoundaries(placed);
+        // FEAT-043: the siblings make room for the topics placed, a branch on its new side grows outward.
+        autoLayout();
     }
     updateSceneRect();
 }
@@ -720,7 +707,8 @@ QPainterPath MindMapScene::edgePath(const MindNode *child) const {
 bool MindMapScene::isReorderDrag(const MindNode *node) const {
     // FEAT-043: con "Rami in posizione libera" il trascinamento e' libero anche con il bilanciamento.
     // FEAT-028: a table cell has no free position, so dragging it always moves it in the structure.
-    if (node && isTableCell(node)) return true;
+    // FEAT-043 (user's decision 2026-11-06): nor a topic placed by a timeline or a fishbone.
+    if (node && (isTableCell(node) || MapLayout::laidOnAxis(node))) return true;
     return node && !node->floating && m_model->balanced && !m_model->sheetStyle.freeBranches &&
            MapStructure::directionOf(m_model->root()) == MapStructure::Direction::BothSides;
 }
@@ -747,7 +735,6 @@ ReorderTarget MindMapScene::reorderTargetAt(const MindNode *dragged, const QPoin
 }
 
 void MindMapScene::onReorderMoved(NodeItem *item, const QPointF &scenePos) {
-    const QColor color = NodeItem::selectionStyle().selectedColor;
     if (!m_reorderGhost) {
         // Il nodo vero, semitrasparente, sotto il mouse. Doppia risoluzione: resta
         // nitido fino allo zoom 200%.
@@ -763,12 +750,27 @@ void MindMapScene::onReorderMoved(NodeItem *item, const QPointF &scenePos) {
         m_reorderGrabOffset = item->pos() - scenePos;
     }
     m_reorderGhost->setPos(scenePos + m_reorderGrabOffset);
+    showReorderIndicator(reorderTargetAt(item->node(), scenePos));
+}
+
+void MindMapScene::onFloatingMoved(NodeItem *item, const QPointF &scenePos) {
+    // FEAT-058: over a topic (alone, not with other selected topics) the floating topic would become
+    // its child: the same placeholder as a reorder. Elsewhere it is only moved.
+    m_floatingTarget = {};
+    if (selectedItems().size() <= 1) {
+        const ReorderTarget target = reorderTargetAt(item->node(), scenePos);
+        if (target.kind == ReorderTarget::Kind::Child) m_floatingTarget = target;
+    }
+    showReorderIndicator(m_floatingTarget);
+}
+
+void MindMapScene::showReorderIndicator(const ReorderTarget &target) {
+    const QColor color = NodeItem::selectionStyle().selectedColor;
     if (!m_reorderIndicator) {
         m_reorderIndicator = addPath(QPainterPath(), Qt::NoPen, color);  // ramo e segnaposto gia' pieni
         m_reorderIndicator->setZValue(1001);  // sopra l'anteprima: il segnaposto resta visibile
         m_reorderIndicator->setAcceptedMouseButtons(Qt::NoButton);
     }
-    const ReorderTarget target = reorderTargetAt(item->node(), scenePos);
     QPainterPath path;
     if (target.kind == ReorderTarget::Kind::Child || target.kind == ReorderTarget::Kind::Insert) {
         // Ramo azzurro dal genitore al segnaposto (curva come i rami) e segnaposto pieno.

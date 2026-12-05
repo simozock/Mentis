@@ -47,6 +47,7 @@ protected:
         painter.drawLine(c - QPointF(0, arm), c + QPointF(0, arm));
     }
 };
+
 }  // namespace
 
 TopicTools::TopicTools(MindMapView *view, MindMapScene *scene, QObject *parent)
@@ -68,11 +69,6 @@ TopicTools::TopicTools(MindMapView *view, MindMapScene *scene, QObject *parent)
         if (selected.size() == 1 && relation) relation(selected.front());
     });
     m_relation->installEventFilter(this);  // the double click, as for the painter
-    addTool(QStringLiteral(":/assets/hugeicons/link-web.svg"), tr("Insert a link in the topic"), &link);  // FEAT-117
-    addTool(QStringLiteral(":/assets/hugeicons/image.svg"), tr("Insert an image in the topic"), &image);
-    addTool(QStringLiteral(":/assets/hugeicons/note.svg"), tr("Add a note to the topic"), &note);
-    addTool(QStringLiteral(":/assets/hugeicons/checkbox.svg"), tr("Add or remove the topic's checkbox"), &checkbox);
-    addTool(QStringLiteral(":/assets/hugeicons/sticker.svg"), tr("Add a marker or a sticker to the topic"), &sticker);
     m_formatPainter = addTool(QStringLiteral(":/assets/hugeicons/format-painter.svg"), tr("Format painter (double click: keep it on)"), nullptr);
     m_formatPainter->setObjectName(QStringLiteral("FormatPainter"));
     m_formatPainter->setCheckable(true);
@@ -84,6 +80,14 @@ TopicTools::TopicTools(MindMapView *view, MindMapScene *scene, QObject *parent)
     });
     // The double click comes in place of the second press: no second clicked(), the painter stays on.
     m_formatPainter->installEventFilter(this);
+    // User request 2026-12-05: the tools that act beyond the topic (relationship, painter) on the left,
+    // a vertical line, then the ones that change the topic itself.
+    m_bar->addWidget(new FloatingSeparator(kToolSizePx, kToolIconPx, m_bar));
+    addTool(QStringLiteral(":/assets/hugeicons/link-web.svg"), tr("Insert a link in the topic"), &link);  // FEAT-117
+    addTool(QStringLiteral(":/assets/hugeicons/image.svg"), tr("Insert an image in the topic"), &image);
+    addTool(QStringLiteral(":/assets/hugeicons/note.svg"), tr("Add a note to the topic"), &note);
+    addTool(QStringLiteral(":/assets/hugeicons/checkbox.svg"), tr("Add or remove the topic's checkbox"), &checkbox);
+    addTool(QStringLiteral(":/assets/hugeicons/sticker.svg"), tr("Add a marker or a sticker to the topic"), &sticker);
     m_bar->adjustSize();
     m_bar->hide();
 

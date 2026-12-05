@@ -38,7 +38,11 @@ Popup {
         menu.row = target
         const margin = 4 * Theme.grid
         const page = parent
-        menu.width = Math.min(page.width - 2 * margin, icons ? 7 * (cellSize + Theme.grid) + 2 * padding : images ? 320 : 280)
+        // As wide as its row (2026-11-30, the list no wider than its field); a hidden target over a
+        // small button ("+ Add") keeps the fixed widths: 7 icon cells, 320 for pictures, 280 for text.
+        const fixed = icons ? 7 * (cellSize + Theme.grid) + 2 * padding : images ? 320 : 280
+        const wide = target.listMatchesRow ? (icons ? Math.min(target.width, fixed) : target.width) : fixed
+        menu.width = Math.min(page.width - 2 * margin, wide)
         menu.rowTop = target.mapToItem(page, 0, 0).y
         menu.rowBottom = menu.rowTop + target.height
         const roomAbove = menu.rowTop - margin - Theme.grid

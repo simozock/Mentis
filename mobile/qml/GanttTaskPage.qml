@@ -382,6 +382,7 @@ Column {
             StyleSelectRow {
                 id: personChoices
                 visible: false
+                listMatchesRow: false
                 parent: peopleSection.actionButton
                 width: parent.width
                 height: parent.height
@@ -657,6 +658,7 @@ Column {
         StyleSelectRow {
             id: candidates
             visible: false
+            listMatchesRow: false
             parent: links.actionButton
             width: parent.width
             height: parent.height

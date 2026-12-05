@@ -19,6 +19,7 @@
 #include "shortcuts.h"
 #include "sidepanel.h"
 #include "tour.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -167,8 +168,7 @@ void ShortcutsUiTest::outlinerKeysComeFromTheRegistry() {
     m_model->addChild(m_model->root(), QStringLiteral("A"));
     m_model->addChild(m_model->root(), QStringLiteral("B"));
     QApplication::processEvents();
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Outliner"));
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
         if (candidate->isVisible() && candidate->model() == m_model) tree = candidate;
@@ -201,8 +201,7 @@ void ShortcutsUiTest::outlinerKeysComeFromTheRegistry() {
     emit tree->customContextMenuRequested(tree->visualRect(first).center());
     QApplication::processEvents();
     QCOMPARE(shown, QStringLiteral("Ctrl+Right"));
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Mind map")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Mind map"));
 }
 
 void ShortcutsUiTest::pageShowsGroupsAndFilters() {
@@ -485,8 +484,7 @@ void ShortcutsUiTest::standardKeysAct() {
 
 // FEAT-125: Backspace deletes as Delete, on the map and in the outliner (Outdent is Shift+Tab only).
 void ShortcutsUiTest::backspaceDeletesAsDelete() {
-    for (auto *button : m_window->findChildren<QPushButton *>())  // an earlier test may leave the outliner
-        if (button->text() == QStringLiteral("Mind map")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Mind map"));  // an earlier test may leave the outliner
     while (!m_model->root()->children.empty()) m_model->removeNode(m_model->root()->children.front().get());
     MindNode *node = m_model->addChild(m_model->root(), QStringLiteral("Uno"));
     auto *view = m_window->findChild<MindMapView *>();
@@ -514,8 +512,7 @@ void ShortcutsUiTest::backspaceDeletesAsDelete() {
     m_model->addChild(m_model->root(), QStringLiteral("A"));
     MindNode *b = m_model->addChild(m_model->root(), QStringLiteral("B"));
     QApplication::processEvents();
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Outliner"));
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
         if (candidate->isVisible() && candidate->model() == m_model) tree = candidate;
@@ -526,8 +523,7 @@ void ShortcutsUiTest::backspaceDeletesAsDelete() {
     QApplication::processEvents();
     QCOMPARE(m_model->root()->children.size(), size_t(1));
     QCOMPARE(m_model->root()->children.front()->title, QStringLiteral("A"));
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Mind map")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Mind map"));
 }
 
 // 2026-11-05: Ctrl+Alt+S opens and closes the side panel of the view shown (Format panel on the map,
@@ -535,8 +531,7 @@ void ShortcutsUiTest::backspaceDeletesAsDelete() {
 void ShortcutsUiTest::panelKeysToggle() {
     auto *view = m_window->findChild<MindMapView *>();
     const auto showMap = [this] {
-        for (auto *button : m_window->findChildren<QPushButton *>())
-            if (button->text() == QStringLiteral("Mind map") && button->isVisibleTo(m_window.get())) { button->click(); break; }
+        chooseView(&*m_window, QStringLiteral("Mind map"));
         QApplication::processEvents();
     };
     showMap();
@@ -586,8 +581,7 @@ void ShortcutsUiTest::topicKeysAreMapOnly() {
     while (!m_model->root()->children.empty()) m_model->removeNode(m_model->root()->children.front().get());
     MindNode *node = m_model->addChild(m_model->root(), QStringLiteral("A"));
     QApplication::processEvents();
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner") && button->isVisibleTo(m_window.get())) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Outliner"));
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
         if (candidate->isVisible() && candidate->model() == m_model) tree = candidate;
@@ -598,8 +592,7 @@ void ShortcutsUiTest::topicKeysAreMapOnly() {
     QTest::keyClick(tree, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
     QApplication::processEvents();
     QVERIFY(!m_window->noteEditor()->isVisible());
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Mind map") && button->isVisibleTo(m_window.get())) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Mind map"));
 }
 
 // Q4: the menus show the keys, and follow the Shortcuts page.
@@ -904,8 +897,7 @@ void ShortcutsUiTest::charKeysInTheOutliner() {
     while (!m_model->root()->children.empty()) m_model->removeNode(m_model->root()->children.front().get());
     MindNode *node = m_model->addChild(m_model->root(), QStringLiteral("uno due"));
     QApplication::processEvents();
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner") && button->isVisibleTo(m_window.get())) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Outliner"));
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
         if (candidate->isVisible() && candidate->model() == m_model) tree = candidate;
@@ -933,8 +925,7 @@ void ShortcutsUiTest::charKeysInTheOutliner() {
     QVERIFY(styledAt(node, 5, CharStyle::Bold));
     QVERIFY(!styledAt(node, 1, CharStyle::Bold));
     QVERIFY(everywhere(node, CharStyle::Underline));
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Mind map") && button->isVisibleTo(m_window.get())) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Mind map"));
 }
 
 QTEST_MAIN(ShortcutsUiTest)

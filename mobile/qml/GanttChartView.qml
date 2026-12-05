@@ -163,10 +163,11 @@ Item {
     // Name's grip (user's request 2026-11-22): a drag sideways on the header at Name's right edge
     // changes its width, kept in the settings; drawn as the bars' end grip (two 10 px lines, 3 px
     // apart, the text colour at 150/255) in a 48 x 48 target over the header, so the rows still scroll.
+    // Since 2026-11-28 it sizes Name alone, as a spreadsheet's column; none when cut at the panel's edge.
     Item {
         id: nameGrip
         objectName: "ganttNameGrip"
-        visible: !gantt.empty
+        visible: !gantt.empty && gantt.nameRight <= gantt.tableWidth
         z: 3
         x: gantt.x + gantt.nameRight - width / 2
         y: gantt.y
@@ -243,6 +244,46 @@ Item {
                 onPositionChanged: mouse => gantt.setColumnWidth(columnGrip.modelData, startWidth + mapToItem(view, mouse.x, 0).x - startX, false)
                 onReleased: mouse => gantt.setColumnWidth(columnGrip.modelData, startWidth + mapToItem(view, mouse.x, 0).x - startX, true)
             }
+        }
+    }
+
+    // The panel's grip (user's request 2026-11-28): its edge against the chart dragged sideways sets
+    // its width apart from its columns', kept in the settings. Two upright pills (3 x 32,
+    // 3 px apart) in the grips' colour, in the middle of the rows, in a 48 x 96 target on the edge.
+    Item {
+        objectName: "ganttPanelGrip"
+        visible: !gantt.empty
+        z: 3
+        x: gantt.x + gantt.tableWidth - width / 2
+        y: gantt.y + gantt.headerHeight + (gantt.height - gantt.headerHeight - height) / 2
+        width: 12 * Theme.grid
+        height: 24 * Theme.grid
+        // Two pills 3 px apart (user's request 2026-11-30), so the grip is not taken for a scroll bar.
+        Row {
+            anchors.centerIn: parent
+            spacing: 3
+            Repeater {
+                model: 2
+                Rectangle {
+                    width: 3
+                    height: 32
+                    radius: 1.5
+                    color: Qt.rgba(gantt.dark ? 1 : 0x1f / 255, gantt.dark ? 1 : 0x29 / 255, gantt.dark ? 1 : 0x37 / 255, 150 / 255)
+                }
+            }
+        }
+        MouseArea {
+            objectName: "ganttPanelGripArea"
+            anchors.fill: parent
+            preventStealing: true
+            property real startX: 0
+            property real startWidth: 0
+            onPressed: mouse => {
+                startX = mapToItem(view, mouse.x, 0).x
+                startWidth = gantt.tableWidth
+            }
+            onPositionChanged: mouse => gantt.setPanelWidth(startWidth + mapToItem(view, mouse.x, 0).x - startX, false)
+            onReleased: mouse => gantt.setPanelWidth(startWidth + mapToItem(view, mouse.x, 0).x - startX, true)
         }
     }
 
@@ -365,6 +406,25 @@ Item {
     function previewName(id, name) { gantt.setNamePreview(id, name) }  // FEAT-002: the Task page's typing
     function addTask() { return gantt.addRow(false) }  // Enter: the row bar's Add task
     function outdentSelected() { return gantt.outdentSelected() }
+    // The keyboard's Up and Down (MapPage): the task above or below selected, as the desktop's table;
+    // with none selected, or one out of the rows, the first; from the one reached last in Select
+    // more. The rows scroll just enough to show it,
+    // under the header and above the bottom group.
+    function selectRow(key) {
+        const row = gantt.rowOf(view.map.selectedId)
+        const target = row < 0 ? 0 : key === Qt.Key_Up ? row - 1 : row + 1
+        if (target < 0 || target >= gantt.rowCount) return false
+        if (view.map.multiSelect) view.map.stopMultiSelect()  // FEAT-126: the arrows end Select more
+        view.map.selectTopic(gantt.rowId(target))
+        const top = target * gantt.rowHeight  // under the header, in the rows' own scroll
+        const covered = (rowBar.visible ? rowBar.height + view.groupMargin : 0) + Theme.grid
+        const shown = flick.height - gantt.headerHeight - covered
+        let y = flick.contentY
+        if (top < y) y = top
+        else if (top + gantt.rowHeight > y + shown) y = top + gantt.rowHeight - shown
+        flick.contentY = Math.max(0, Math.min(y, flick.contentHeight - flick.height))
+        return true
+    }
     function rowTools() {
         const actions = gantt.actions
         colorRow.enabled = actions.tasks > 0

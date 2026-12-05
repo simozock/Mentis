@@ -12,6 +12,7 @@
 #include <QQuickTextDocument>  // complete for the invokables' meta types
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -182,6 +183,9 @@ public:
     // Opens a map chosen with the system picker or listed by the library, through its local copy
     // (MapLibrary::localCopy); a new copy that is not a map is removed again.
     Q_INVOKABLE bool openUrl(const QUrl &url, MapLibrary *library);
+    // A map listed by the library (its path), through MapLibrary::openable: a map of a content
+    // folder opens from its working copy (FEAT-136).
+    Q_INVOKABLE bool openEntry(const QString &map, MapLibrary *library);
     // FEAT-123: a new map in `folder`, named `name` (a free file name), as the desktop's from the
     // variant gallery (MainWindow::applyTemplate): the central topic and four main topics, the
     // default colour theme, the variant's type and style, laid out. Written once and opened; false
@@ -562,10 +566,15 @@ private:
     void setSelectedBoundary(const QString &id);  // FEAT-115: the same
     // FEAT-108: after setLinks, the change and its layout in one Undo step, saved automatically.
     void linkEdited(const MindNode *node);
+    // FEAT-136: a working copy saved is written back to the Mentis folder; false with lastError.
+    bool writeBack();
 
     std::unique_ptr<Document> m_document;
     std::unique_ptr<MapSnapshot> m_snapshot;
     QString m_path;
+    QTimer *m_writeBackTimer = nullptr;  // FEAT-136: after the autosaves, at most one copy per interval
+    QString m_original;          // FEAT-136: the folder's map when m_path is its working copy
+    bool m_markedPending = false;  // the working copy's pending flag already stored
     QString m_lastError;
     QString m_message;
     QString m_selectedId;

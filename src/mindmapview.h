@@ -14,6 +14,9 @@ public:
     // Scrolls just enough for the scene rectangle and a margin (view pixels) to be visible, growing
     // the scene area when the map edge would stop the scroll (as autoScrollTick does).
     void reveal(const QRectF &sceneRect, int margin);
+    // Scrolls by the step in view pixels, growing the scene area so the map edge never stops it:
+    // the canvas has no edge (middle button, central topic drag, FEAT-033 auto-scroll).
+    void scrollByPixels(const QPoint &step);
     // FEAT-033: zona vicino al bordo della vista in cui parte lo scorrimento automatico (px della
     // vista, griglia di AGENTS.md) e passo dello scorrimento ogni kAutoScrollIntervalMs: minimo
     // appena entrati nella zona, massimo sul bordo e oltre.

@@ -20,6 +20,7 @@
 #include "slowtests.h"
 #include "stickereditor.h"
 #include "tour.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -1259,11 +1260,7 @@ void StickersMarkersTest::outlinerShowsTheContents() {
     node->webLink = QStringLiteral("https://example.org");
     QVERIFY(m_window->findChild<Document *>()->addFiles(node, {png(QStringLiteral("allegato.png"), Qt::gray)}));
     m_scene->updateNode(node);
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    QVERIFY(outliner);
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
@@ -1316,7 +1313,7 @@ void StickersMarkersTest::outlinerShowsTheContents() {
     QVERIFY(node->imagePath.isEmpty());
     QVERIFY(m_model->indexFromNode(node).isValid());  // il nodo resta
     QVERIFY(m_window->outlinePictureRect(node).isEmpty());
-    outliner->click();
+    chooseView(&*m_window, QStringLiteral("Mind map"));
     QApplication::processEvents();
 }
 
@@ -1445,10 +1442,7 @@ void StickersMarkersTest::emptyNodeIsASmallSquare() {
     QApplication::processEvents();
     QCOMPARE(node->title, QStringLiteral("Di nuovo"));
     // Outliner: titolo cancellato e confermato, il nodo resta vuoto.
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
@@ -1466,7 +1460,7 @@ void StickersMarkersTest::emptyNodeIsASmallSquare() {
     QApplication::processEvents();
     QCOMPARE(node->title, QString());
     QVERIFY(m_model->indexFromNode(node).isValid());
-    outliner->click();
+    chooseView(&*m_window, QStringLiteral("Mind map"));
     QApplication::processEvents();
 }
 
@@ -1727,8 +1721,7 @@ void StickersMarkersTest::snapshotForVisualReview() {
     photo->markers = {QStringLiteral("flag:green")};
     photo->webLink = QStringLiteral("https://example.org");
     m_scene->updateNode(photo);
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Outliner"));
     QTest::qWait(400);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/outliner-contents.png")));
 }

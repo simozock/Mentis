@@ -17,6 +17,7 @@ ModalDialog {
     readonly property var shownSuggestions: dialog.map.labelSuggestions(labelsField.text, dialog.allLabels)
 
     title: qsTr("Labels")
+    firstField: labelsField
     closePolicy: Popup.CloseOnEscape
     x: parent ? (parent.width - width) / 2 : 0
     y: 4 * Theme.grid
@@ -28,9 +29,8 @@ ModalDialog {
         dialog.allLabels = dialog.map.documentLabels()
         const labels = dialog.map.selectedLabels
         labelsField.text = labels.length > 0 ? labels.join(", ") + ", " : ""
-        dialog.open()
         labelsField.cursorPosition = labelsField.length
-        labelsField.forceActiveFocus()
+        dialog.open()
     }
 
     function addSuggestion(label) {

@@ -497,8 +497,8 @@ QList<GuidedTour::Spec> GuidedTour::specs() const {
              names({"text"})},
             {"drag", F::Look, tr("**Drag** a topic:\n- onto empty space to place it\n- onto another topic to move it there"),
              names({"allTopics"}), {}, Wait::Moved},
-            {"toolbar", F::Look, tr("The **top bar** has the same commands: sibling, subtopic, relationship, summary, boundary.\n"
-                                    "**Insert** adds images, notes, links, formulas and more."), names({"topicGroup", "structureGroup"})},
+            {"toolbar", F::Look, tr("The **top bar** has more commands: relationship, summary, boundary.\n"
+                                    "**Insert** adds images, notes, links, formulas and more."), names({"structureGroup"})},
             {"panelPages", F::Look, tr("The **side panel** has three pages:\n- **Style**: the selected topics\n- **Pitch**: how they look "
                                        "on the slides\n- **Map**: structure, colour theme, background"),
              names({"panelPages", "panel"}), QStringLiteral("stylePanel")},
@@ -514,12 +514,12 @@ QList<GuidedTour::Spec> GuidedTour::specs() const {
             {"focus", F::Smile, tr("**Focus mode** hides the bars and leaves just the map; `Esc` brings everything back.\n**?** opens "
                                    "the manual."), names({"focusGroup"}), {}, Wait::None, {}, {}, names({"help"})},
             {"sheets", F::Look, tr("A document can hold many **sheets**:\n- pick one here, **+** adds one\n- drag a sheet in the list "
-                                   "to reorder it\n- right-click to rename, duplicate or delete"), names({"sheets"}), {}, Wait::None,
+                                   "to reorder it\n- the buttons next to it rename, duplicate or delete it"), names({"sheets"}), {}, Wait::None,
              {}, {}, names({"addSheet"})},
             {"views", F::Look, tr("The same topics in three **views**:\n- **Mind map**\n- **Outliner**: a list\n- **Gantt**: a plan in "
                                   "time\n**Next** shows you the other two."),
-             names({"outlineToggle", "ganttToggle"}), QStringLiteral("map"), Wait::None, {}, {},
-             names({"outlineToggle", "ganttToggle"})},
+             names({"viewSelect"}), QStringLiteral("map"), Wait::None, {}, {},
+             names({"viewSelect"})},
             {"save", F::Smile, tr("Back on the map. Mentis **saves as you go**: this button shows the state, `Ctrl+S` saves now."),
              names({"save"}), QStringLiteral("map")},
             {"discover", F::Smile, tr("There is more to discover:\n- map types and styles\n- **Settings** and each panel's options\n"
@@ -540,9 +540,9 @@ QList<GuidedTour::Spec> GuidedTour::specs() const {
              {}, {}, {}, names({"text"})},
             {"rows", F::Look, tr("- Drag a row by its **six dots** to move its branch\n- Click a **bullet** to fold its subtopics\n"
                                  "- Right-click a row to copy, duplicate or delete it"), names({"outline"}), QStringLiteral("outline")},
-            {"views", F::Look, tr("These buttons switch to the **mind map** and the **Gantt**."),
-             names({"outlineToggle", "ganttToggle"}), QStringLiteral("outline"), Wait::None, {}, {},
-             names({"outlineToggle", "ganttToggle"})},
+            {"views", F::Look, tr("This select switches to the **mind map** and the **Gantt**."),
+             names({"viewSelect"}), QStringLiteral("outline"), Wait::None, {}, {},
+             names({"viewSelect"})},
             {"end", F::Cheer, tr("That's the outliner! Press `F1` here for its manual.")},
     };
     QList<Spec> gantt = {

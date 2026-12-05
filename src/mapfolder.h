@@ -17,15 +17,30 @@ public:
     // The folder chosen in Settings (QSettings "mentisFolder"); empty = the default location.
     static QString configuredPath();
     static void setConfiguredPath(const QString &path);
-    // Desktop: Documents/Mentis. Android: Mentis at the root of the shared storage once the access
-    // to all files is given (sharedStorageAllowed), Mentis in the app's own folder before.
+    // Desktop: Documents/Mentis. Android: the folder chosen with the system picker (chosenTree),
+    // Mentis in the app's own folder before.
     static QString defaultPath();
     // Where the maps go when the default location cannot be used. Android: the app's own folder,
-    // or its internal storage when that is the default or missing. Desktop: the default location.
+    // or its internal storage when that is missing. Desktop: the default location.
     static QString fallbackPath();
-    // Android: the access to all files (Android 11 and later) or the storage permission is given.
-    // Always false elsewhere.
-    static bool sharedStorageAllowed();
+    // FEAT-136: Android's Mentis folder, a tree URI from the system picker (ACTION_OPEN_DOCUMENT_TREE),
+    // while Mentis still holds its persisted permission; empty otherwise and off Android.
+    static QString chosenTree();
+    // Saves the URI the picker gave (its permission already taken); empty forgets it.
+    static void setChosenTree(const QString &uri);
+
+    // FEAT-136: a folder chosen with the picker is a content:// URI that Qt's Android content file
+    // engine reads, one level per "/name" after the tree URI (checked on the emulator, FEAT-136
+    // stage 1; Qt documents no path rules for it). QDir::cleanPath, absoluteFilePath and
+    // canonicalFilePath are made for file system paths, so every path of the folder goes through
+    // these: a file system path as before, a content path split and joined on "/".
+    static bool isContentPath(const QString &path);
+    static QString cleanPath(const QString &path);
+    static QString parentPath(const QString &path);
+    static QString fileNameOf(const QString &path);
+    static QString joinPath(const QString &directory, const QString &name);
+    // The name to show for a folder: a tree URI's last segment decoded ("primary%3AMentis" -> "Mentis").
+    static QString displayName(const QString &folderPath);
     // The folder from the settings, with the default location as fallback.
     static MapFolder current();
 
@@ -129,7 +144,8 @@ public:
     MoveAll moveAllTo(const QString &target) const;
     // path after from was moved to to: the same path when it was not from or inside it.
     static QString moved(const QString &path, const QString &from, const QString &to);
-    // True while a Mentis window holds the map's lock (Document::acquireLock).
+    // True while a Mentis window holds the map's lock (Document::acquireLock); for a map of a
+    // content folder, the lock of its working copy (WorkingCopies).
     static bool isOpen(const QString &mapPath);
 
     // A file name for a map titled so: characters not allowed on Windows (the strictest system)

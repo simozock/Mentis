@@ -4,10 +4,83 @@
 #include "mindmapmodel.h"
 
 #include <algorithm>
+#include <cmath>
+
+// FEAT-043 (user's decision 2026-11-06): reordering on a timeline or a fishbone. A main topic takes its
+// place along the axis by the pointer (the order also decides above or below); a subtopic goes to the
+// main topic whose branch holds the pointer, or the nearest, in the place given by the pointer's height
+// (subtopics run top to bottom in the model order on both sides of the axis).
+ReorderTarget ReorderTarget::onAxis(const Scene &scene, const MindNode *dragged, const QPointF &point) {
+    ReorderTarget result;
+    const auto &boxOf = scene.box;
+    const auto laidOut = [&](const MindNode *node) {
+        return node != dragged && !node->floating && !node->summaryTopic && scene.shown(node);
+    };
+    const auto rowOf = [](const MindNode *node) {
+        const auto &siblings = node->parent->children;
+        return int(std::find_if(siblings.cbegin(), siblings.cend(), [node](const auto &child) { return child.get() == node; }) - siblings.cbegin());
+    };
+    const bool isMain = MapLayoutRules::setsTimeline(dragged->parent) || MapLayoutRules::setsFishbone(dragged->parent);
+    const MindNode *head = isMain ? dragged->parent : dragged->parent->parent;
+    const int s = MapStructure::directionOf(head) == MapStructure::Direction::Left ? -1 : 1;
+    MindNode *parent = dragged->parent;
+    if (!isMain) {
+        qreal best = -1;
+        for (const auto &child : head->children) {
+            MindNode *main = child.get();
+            if (main->floating || main->summaryTopic || !scene.shown(main) || (MapLayout::childrenHidden(main) && main != dragged->parent)) continue;
+            QRectF branch = boxOf(main);
+            for (const auto &subtopic : main->children) if (laidOut(subtopic.get())) branch = branch.united(boxOf(subtopic.get()));
+            const qreal dx = std::max({branch.left() - point.x(), qreal(0), point.x() - branch.right()});
+            const qreal dy = std::max({branch.top() - point.y(), qreal(0), point.y() - branch.bottom()});
+            if (const qreal distance = std::hypot(dx, dy); best < 0 || distance < best) { best = distance; parent = main; }
+        }
+    }
+    QList<MindNode *> siblings;
+    for (const auto &child : parent->children) if (laidOut(child.get())) siblings.append(child.get());
+    const auto along = [&](const QPointF &at) { return isMain ? s * at.x() : at.y(); };
+    int index = 0;
+    while (index < siblings.size() && along(boxOf(siblings[index]).center()) < along(point)) ++index;
+    if (siblings.isEmpty()) result.row = parent == scene.model->root() ? scene.model->firstFloatingRow() : int(parent->children.size());
+    else result.row = index < siblings.size() ? rowOf(siblings[index]) : rowOf(siblings.back()) + 1;
+    if (parent == dragged->parent) {
+        const int from = rowOf(dragged);
+        if ((from < result.row ? result.row - 1 : result.row) == from) return {};
+    }
+    // The slot: between the neighbours along the axis (on the side the new order gives), or along the bone.
+    const QRectF headBox = boxOf(head);
+    QPointF centre;
+    if (isMain) {
+        const qreal previous = index > 0 ? boxOf(siblings[index - 1]).center().x() : (s > 0 ? headBox.right() : headBox.left());
+        const qreal next = index < siblings.size() ? boxOf(siblings[index]).center().x() : previous + s * 2 * kSlotPx.width();
+        const int v = index % 2 == 0 ? -1 : 1;  // the layout puts even places above the axis
+        centre = QPointF((previous + next) / 2, headBox.center().y() + v * (headBox.height() / 2 + kSlotPx.height()));
+        result.from = QPointF(centre.x(), headBox.center().y());
+    } else {
+        const QRectF parentBox = boxOf(parent);
+        const bool above = parentBox.center().y() < headBox.center().y();
+        qreal y = parentBox.center().y() + (above ? 1 : -1) * (parentBox.height() / 2 + kSlotPx.height());
+        if (!siblings.isEmpty()) {
+            const qreal gap = scene.layout->spacing().sibling;
+            if (index == 0) y = boxOf(siblings.front()).top() - gap / 2 - kSlotPx.height() / 2;
+            else if (index == siblings.size()) y = boxOf(siblings.back()).bottom() + gap / 2 + kSlotPx.height() / 2;
+            else y = (boxOf(siblings[index - 1]).bottom() + boxOf(siblings[index]).top()) / 2;
+        }
+        const qreal x = siblings.isEmpty() ? parentBox.center().x() + s * kSlotPx.width()
+                                           : boxOf(siblings[std::min<qsizetype>(index, siblings.size() - 1)]).center().x();
+        centre = QPointF(x, y);
+        result.from = parentBox.center();
+    }
+    result.slot = QRectF(centre - QPointF(kSlotPx.width() / 2, kSlotPx.height() / 2), kSlotPx);
+    result.parent = parent;
+    result.kind = Kind::Insert;
+    return result;
+}
 
 ReorderTarget ReorderTarget::at(const Scene &scene, const MindNode *dragged, const QPointF &point) {
     ReorderTarget result;
     if (!dragged || !dragged->parent || !scene.model || !scene.layout) return result;  // the central topic does not move
+    if (MapLayout::laidOnAxis(dragged)) return onAxis(scene, dragged, point);
     MindNode *root = scene.model->root();
     const MapLayout &layout = *scene.layout;
     const auto &boxOf = scene.box;
@@ -87,7 +160,8 @@ ReorderTarget ReorderTarget::at(const Scene &scene, const MindNode *dragged, con
     if (onBody && !mirrored) result.row = int(parent->children.size());
     if (parent == root) result.row = std::min(result.row, scene.model->firstFloatingRow());  // before the floating topics
     result.parent = parent;
-    if (parent == root && s != layout.sideOf(dragged)) result.side = s;
+    // FEAT-058: a floating topic dropped on the central topic always gets a side: it joins the map.
+    if (parent == root && (dragged->floating || s != layout.sideOf(dragged))) result.side = s;
     // Same parent and same place (as MindMapModel::moveNode): no effect.
     if (parent == dragged->parent && result.side == 0) {
         const int from = rowOf(dragged);

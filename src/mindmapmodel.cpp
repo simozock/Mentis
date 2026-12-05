@@ -220,8 +220,8 @@ void writeFields(QJsonObject &fields, const NodeFieldValues &values, const NodeF
     put("imageWidth", &NodeFieldValues::imageWidth, values.imageWidth);
     put("imageHeight", &NodeFieldValues::imageHeight, values.imageHeight);
     // B7: sempre presenti (anche a 0) perché lo storico registra solo i campi presenti.
-    put("manualDx", &NodeFieldValues::manualDx, values.manualDx);
-    put("manualDy", &NodeFieldValues::manualDy, values.manualDy);
+    put("parentDx", &NodeFieldValues::manualDx, values.manualDx);
+    put("parentDy", &NodeFieldValues::manualDy, values.manualDy);
     // Sempre presente per lo stesso motivo (0 = larghezza automatica), 2026-10-13.
     put("width", &NodeFieldValues::width, values.width);
     // Chiavi presenti solo se non vuote: titolo formattato e collegamenti (FEAT-027).
@@ -415,7 +415,9 @@ void applyNodeFields(MindNode *node, const QJsonObject &in) {
     node->style = style;
     node->floating = in["floating"].toBool(false);
     node->position = {in["x"].toDouble(), in["y"].toDouble()};
-    node->manualOffset = {in["manualDx"].toDouble(), in["manualDy"].toDouble()};  // B7; assenti nei file vecchi = 0
+    // FEAT-043 (2026-12-02): the hand move from the parent. The old "manualDx/Dy" (from the automatic place)
+    // are not read: those topics go back to their automatic place.
+    node->manualOffset = {in["parentDx"].toDouble(), in["parentDy"].toDouble()};
     const QString side = in["side"].toString();  // FEAT-012
     node->side = side == QLatin1String("left") ? MindNode::Side::Left : side == QLatin1String("right") ? MindNode::Side::Right : MindNode::Side::Auto;
     const QString collapsed = in["collapsed"].toString();  // FEAT-016
@@ -1627,6 +1629,7 @@ bool MindMapModel::moveNode(MindNode *node, MindNode *newParent, int row, bool c
     oldParent->children.erase(oldParent->children.begin() + oldRow);
     moved->parent = newParent;
     if (oldParent != newParent) { moved->manualOffset = {}; moved->stackOrder = 0; }  // B7, FEAT-057: vedi indentNode
+    if (newParent != m_root.get()) moved->floating = false;  // FEAT-058: only the central topic has floating topics
     newParent->children.insert(newParent->children.begin() + destination, std::move(moved));
     if (summary) emit summaryBranchChanged(summary);
     else if (moveSignals) endMoveRows(); else endResetModel();

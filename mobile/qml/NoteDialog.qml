@@ -3,8 +3,8 @@ import QtQuick.Controls
 import Mentis.Mobile
 
 // FEAT-097 B3: the selected topic's note (FEAT-059) in a dark modal as tall as the space above the
-// on-screen keyboard (user's choice 2026-11-11). It opens to read: the keyboard comes with a tap on
-// the text. The text is edited as plain text: the formatting already there is kept and typed text
+// on-screen keyboard (user's choice 2026-11-11). It opens with the cursor at the start of the text and
+// the keyboard up (user's request 2026-11-30; before, it opened to read). The text is edited as plain text: the formatting already there is kept and typed text
 // takes the format at the cursor. Done, Back or Esc write it (one Undo step; emptied = note removed);
 // the X leaves the note as it was (as written when the app last went to the background).
 // FEAT-106: Remove takes the note and its icon off (one Undo step), shown when the topic has a note.
@@ -19,6 +19,7 @@ ModalDialog {
     onCloseClicked: dialog.discard = true
 
     title: qsTr("Note")
+    firstField: noteText
     // A tap outside does not close it: half a note would be lost or written by a stray tap.
     closePolicy: Popup.CloseOnEscape
     x: parent ? (parent.width - width) / 2 : 0

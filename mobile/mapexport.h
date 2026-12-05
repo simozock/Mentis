@@ -42,6 +42,9 @@ public:
 
     // Opens the map at url for exporting (its sheets' names in sheets); false with lastError.
     Q_INVOKABLE bool prepare(const QUrl &url);
+    // The same for a map listed by the library (its path; FEAT-136: a content folder's map through
+    // its working copy, released by finish).
+    Q_INVOKABLE bool prepareEntry(const QString &map);
     // Writes format of sheet (Word and Excel: every sheet, as the desktop) and opens Share; false
     // with the desktop's message in lastError. The file's path in lastFile (for tests).
     Q_INVOKABLE bool run(int format, int sheet);
@@ -77,6 +80,7 @@ signals:
     void lastErrorChanged();
 
 private:
+    bool openFile(const QString &path, bool created);
     void setError(const QString &error);
     // The file written at path, or empty with lastError.
     QString write(int format, const QString &folder, const QString &name);
@@ -88,6 +92,7 @@ private:
     MapLibrary *m_library = nullptr;
     std::unique_ptr<Document> m_document;
     QString m_copy;  // a copy localCopy made for this export, removed by finish
+    QString m_opened;  // the file opened, released by finish when it is a working copy (FEAT-136)
     QString m_lastError;
     QString m_lastFile;
 };

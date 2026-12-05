@@ -25,6 +25,7 @@
 #include "performance.h"
 #include "richtitle.h"
 #include "stickers.h"
+#include "workingcopies.h"
 
 #include <QClipboard>
 #include <QDesktopServices>
@@ -140,6 +141,21 @@ MobileMap::MobileMap(QObject *parent) : QObject(parent), m_document(std::make_un
         setError(tr("Autosave failed: %1").arg(error));
     });
     m_document->setInteractionInProgress([this] { return m_editingTitle; });
+    // FEAT-136: a working copy is pending from its first change; once saved it is written back to
+    // the Mentis folder after a pause, so a run of autosaves costs one copy, not one each.
+    m_writeBackTimer = new QTimer(this);
+    m_writeBackTimer->setSingleShot(true);
+    m_writeBackTimer->setInterval(3000);
+    connect(m_writeBackTimer, &QTimer::timeout, this, [this] { writeBack(); });
+    connect(m_document.get(), &Document::dirtyChanged, this, [this](bool dirty) {
+        if (m_original.isEmpty()) return;
+        if (dirty && !m_markedPending) {
+            WorkingCopies::markChanged(m_path);
+            m_markedPending = true;
+        } else if (!dirty && m_markedPending && !m_writeBackTimer->isActive()) {
+            m_writeBackTimer->start();
+        }
+    });
     FormulaText::installRendering();  // FEAT-116: the core measures and draws formulas through it
 }
 
@@ -153,9 +169,16 @@ MobileMap::~MobileMap() {
         if (const Document::Result result = m_document->save(m_path, BmapStorage::SaveReason::Closing); !result.ok)
             qCWarning(lcMobileMap, "FEAT-097 closing save failed: %s", qPrintable(result.error));
     m_document->close();
+    WorkingCopies::release(m_path);  // a pending copy is written back at the next start
+    m_original.clear();
 }
 
-QString MobileMap::title() const { return m_path.isEmpty() ? QString() : QFileInfo(m_path).completeBaseName(); }
+QString MobileMap::title() const {
+    if (m_path.isEmpty()) return {};
+    // A working copy keeps the name it had when copied; the folder's map may have been renamed since.
+    if (!m_original.isEmpty()) return QFileInfo(MapFolder::fileNameOf(m_original)).completeBaseName();
+    return QFileInfo(m_path).completeBaseName();
+}
 
 QStringList MobileMap::sheets() const {
     QStringList names;
@@ -294,6 +317,8 @@ bool MobileMap::open(const QString &path) {
         return false;
     }
     m_path = path;
+    m_original = WorkingCopies::originalOf(path);
+    m_markedPending = false;  // a copy pending from before is written back by save() and the Home
     QDir(openedFilesFolder()).removeRecursively();  // FEAT-114: copies of attached files opened before
     rebuildSnapshot(true);
     m_openMs = int(timer.elapsed());
@@ -314,10 +339,22 @@ bool MobileMap::openUrl(const QUrl &url, MapLibrary *library) {
     return false;
 }
 
+bool MobileMap::openEntry(const QString &map, MapLibrary *library) {
+    if (!library) return false;
+    const QString path = library->openable(map);
+    if (path.isEmpty()) { setError(library->lastError()); return false; }
+    if (open(path)) return true;
+    WorkingCopies::release(path);
+    return false;
+}
+
 bool MobileMap::create(const QString &folder, const QString &name, const QString &variant) {
     setError(QString());
-    if (!QFileInfo(folder).isDir()) { setError(tr("The folder %1 cannot be found.").arg(folder)); return false; }
-    const QString path = QDir(folder).absoluteFilePath(MapFolder::freeName(folder, MapFolder::fileNameFor(name.trimmed())));
+    if (!QFileInfo(folder).isDir()) { setError(tr("The folder %1 cannot be found.").arg(MapFolder::displayName(folder))); return false; }
+    const QString target = MapFolder::joinPath(folder, MapFolder::freeName(folder, MapFolder::fileNameFor(name.trimmed())));
+    // FEAT-136: in a content folder the map is written in a working copy, then copied there.
+    const bool content = MapFolder::isContentPath(target);
+    const QString path = content ? WorkingCopies::create(target).path : target;
     {
         // A document of its own, as MainWindow::applyTemplate(1, variant) fills the model before
         // startUntitled; the open map, if any, is left as it is until the new file opens.
@@ -335,9 +372,15 @@ bool MobileMap::create(const QString &folder, const QString &name, const QString
         document.close();
         if (!saved.ok) {
             QFile::remove(path);  // nothing half written stays in the list
+            if (content) WorkingCopies::forget(path);
             setError(saved.error);
             return false;
         }
+    }
+    if (QString error; content && !WorkingCopies::writeBack(path, &error)) {
+        WorkingCopies::forget(path);
+        setError(error);
+        return false;
     }
     return open(path);
 }
@@ -495,9 +538,24 @@ bool MobileMap::moveSheet(int from, int to) {
 }
 
 bool MobileMap::save() {
-    if (!isOpen() || !m_document->isDirty()) return true;
-    const Document::Result result = m_document->save(m_path, BmapStorage::SaveReason::Automatic);
-    if (!result.ok) { setError(tr("The changes could not be saved: %1").arg(result.error)); return false; }
+    if (!isOpen()) return true;
+    if (m_document->isDirty()) {
+        const Document::Result result = m_document->save(m_path, BmapStorage::SaveReason::Automatic);
+        if (!result.ok) { setError(tr("The changes could not be saved: %1").arg(result.error)); return false; }
+    }
+    return writeBack();  // the app leaves the screen: Android may end it
+}
+
+bool MobileMap::writeBack() {
+    m_writeBackTimer->stop();
+    if (!isOpen() || m_original.isEmpty()) return true;
+    // Only a copy at rest: during a save the file is being written, and a dirty map is saved soon
+    // (its save starts the timer again).
+    if (m_document->isSaving()) { m_writeBackTimer->start(); return true; }
+    if (m_document->isDirty()) return true;
+    QString error;
+    if (!WorkingCopies::writeBack(m_path, &error)) { setError(error); return false; }
+    m_markedPending = false;
     return true;
 }
 
@@ -522,6 +580,11 @@ void MobileMap::closeDocument() {
     stopRelation();
     m_snapshot.reset();
     m_document->close();
+    m_writeBackTimer->stop();
+    // FEAT-136: a working copy written back goes; a pending one is written by the Home
+    // (MapLibrary::writeBackPending) or at the next start.
+    WorkingCopies::release(m_path);
+    m_original.clear();
     // The picked images were embedded by the closing save (or are dropped with the changes).
     QDir(pickedImagesFolder()).removeRecursively();
     m_path.clear();
@@ -1490,6 +1553,14 @@ void MobileMap::paintAt(const QPointF &mapPoint) {
 
 bool MobileMap::selectNeighbour(int key) {
     if (!isOpen() || !m_snapshot) return false;
+    // FEAT-126: in Select more the plain arrows end it and go on from the topic reached last.
+    if (m_multiSelect) {
+        stopMultiSelect();
+        if (MindNode *selected = selectedNode()) {
+            if (const MindNode *to = neighbourOf(selected, key)) setSelected(to->id);
+            return true;
+        }
+    }
     // As MainWindow::eventFilter: with none selected the arrow starts from the central topic.
     MindNode *selected = selectedNode();
     MindNode *from = selected ? selected : m_document->model()->root();

@@ -9,6 +9,7 @@
 #include "nodeitem.h"
 #include "nodestyle.h"
 #include "performance.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -220,11 +221,7 @@ void TaskBoxTest::outlinerShowsAndTogglesTheBox() {
     node->task = MindNode::Task::Open;
     m_scene->updateNode(node);
     flushHistory();
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    QVERIFY(outliner);
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
@@ -239,7 +236,7 @@ void TaskBoxTest::outlinerShowsAndTogglesTheBox() {
     QApplication::processEvents();
     QCOMPARE(node->task, MindNode::Task::Done);
     QVERIFY(!tree->indexWidget(index));  // nessuna modifica del titolo aperta
-    outliner->click();  // di nuovo sulla mappa
+    chooseView(&*m_window, QStringLiteral("Mind map"));  // di nuovo sulla mappa
     QApplication::processEvents();
 }
 
@@ -288,13 +285,10 @@ void TaskBoxTest::snapshotForVisualReview() {
     m_view->centerOn(itemFor(main));
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/tasks-map.png")));
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/tasks-outliner.png")));
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Mind map")));
 }
 
 QTEST_MAIN(TaskBoxTest)

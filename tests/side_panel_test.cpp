@@ -10,6 +10,7 @@
 #include "segmentedcontrol.h"
 #include "sidepanel.h"
 #include "stylecontrols.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -135,8 +136,7 @@ QToolButton *SidePanelTest::segment(const QString &label) const {
 // The node's right side 8 px from the view's right edge, as when the user scrolled it there.
 void SidePanelTest::placeAtRightEdge(MindNode *node) {
     // outlinerHidesPanelAndCommand leaves the outliner shown: back to the map.
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Mind map")) button->click();
+    chooseView(&*m_window, QStringLiteral("Mind map"));
     QApplication::processEvents();
     auto *view = m_window->findChild<MindMapView *>();
     m_scene->setSceneRect(m_scene->sceneRect().adjusted(-2000, -2000, 2000, 2000));
@@ -363,11 +363,7 @@ void SidePanelTest::standardProfileAnimatesOpening() {
 
 void SidePanelTest::outlinerHidesPanelAndCommand() {
     setPanelOpen(true);
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    QVERIFY(outliner);
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QVERIFY(!m_dock->isVisible());
     QVERIFY(!m_toggle->isVisible());  // il comando non e' disponibile nell'Outliner

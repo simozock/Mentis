@@ -24,8 +24,8 @@ struct MindNode;
 
 // FEAT-097 stage A: what the mobile canvas draws of one sheet, worked out once when the sheet is
 // opened, not at every frame. Every topic is measured with NodeGeometry and laid out with MapLayout
-// (FEAT-096), then placed as the desktop scene places it (MindMapScene::placeBranch: automatic place
-// plus the hand moves of the topic and its ancestors; floating topics stay where they are; the
+// (FEAT-096), then placed as the desktop scene places it (MindMapScene::placeBranch: MapLayout::placedPositions,
+// with the hand moves kept from the parent, FEAT-043; floating topics stay where they are; the
 // branches below a collapsed topic are hidden). Qt Gui only.
 //
 // FEAT-097 stage B: with writePositions, like placeBranch, it writes each placed topic's position
@@ -140,7 +140,7 @@ public:
     const MapLayout *layout() const { return m_layout.get(); }
 
 private:
-    void place(MindNode *node, const QPointF &inheritedOffset, bool hidden);
+    void place(MindNode *top);
     bool isTableCell(const MindNode *node) const;
     // The lines into the drawn topics, once every topic is placed (a line reads its siblings).
     void addBranches(const MindMapModel *model);

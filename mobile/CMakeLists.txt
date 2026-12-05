@@ -187,21 +187,9 @@ if(ANDROID)
         message(FATAL_ERROR "No launcher intent filter in ${mentis_qt_manifest}")
     endif()
     string(REPLACE "</intent-filter>" "</intent-filter>\n${mentis_filters}" mentis_manifest "${mentis_manifest}")
-    # FEAT-105 decision 1: the Mentis folder at the root of the shared storage. Android 11 and later:
-    # the access to all files; Android 9 and 10: the storage permission, and on 10 the legacy
-    # storage (ignored from 11). https://developer.android.com/training/data-storage/manage-all-files
-    # https://developer.android.com/training/data-storage/use-cases#opt-out-in-production-app
-    string(FIND "${mentis_manifest}" "<!-- %%INSERT_PERMISSIONS -->" mentis_permissions_at)
-    if(mentis_permissions_at EQUAL -1)
-        message(FATAL_ERROR "No permissions placeholder in ${mentis_qt_manifest}")
-    endif()
-    string(REPLACE "<!-- %%INSERT_PERMISSIONS -->"
-        "<uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" />\n    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />\n    <!-- %%INSERT_PERMISSIONS -->"
-        mentis_manifest "${mentis_manifest}")
-    string(FIND "${mentis_manifest}" "requestLegacyExternalStorage" mentis_legacy_at)
-    if(mentis_legacy_at EQUAL -1)
-        string(REPLACE "android:hardwareAccelerated=\"true\"" "android:hardwareAccelerated=\"true\"\n        android:requestLegacyExternalStorage=\"true\"" mentis_manifest "${mentis_manifest}")
-    endif()
+    # FEAT-136: no storage permission. The Mentis folder is chosen with the system folder picker,
+    # whose permission needs none in the manifest; the access to all files is for file managers and
+    # similar apps only on Google Play. https://support.google.com/googleplay/android-developer/answer/10467955
     # The name under the launcher icon: Qt writes the target's (MentisMobile) here, and
     # QT_ANDROID_APP_NAME exists only from Qt 6.9.
     string(REPLACE "-- %%INSERT_APP_NAME%% --" "Mentis" mentis_manifest "${mentis_manifest}")
@@ -232,5 +220,9 @@ if(ANDROID)
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_VERSION_CODE "${mentis_android_version_code}"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${mentis_android_package}"
+        # FEAT-136: Google Play requires API 36 for new apps and updates since 2026-08-31
+        # (https://support.google.com/googleplay/android-developer/answer/11926878). Fixed here:
+        # otherwise Qt takes the newest platform installed (37 on a machine with Android 17's SDK).
+        QT_ANDROID_TARGET_SDK_VERSION 36
         QT_ANDROID_APP_ICON "@mipmap/ic_launcher")
 endif()

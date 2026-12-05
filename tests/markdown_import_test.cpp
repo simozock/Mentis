@@ -9,6 +9,7 @@
 #include "modaldialog.h"
 #include "mindmapmodel.h"
 #include "performance.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -157,11 +158,7 @@ QString childTitles(const MindNode *node) {
 }  // namespace
 
 void MarkdownImportTest::pastedMarkdownBecomesABranch() {
-    QPushButton *outlinerButton = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outlinerButton = button;
-    QVERIFY(outlinerButton);
-    outlinerButton->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
         if (candidate->isVisible() && candidate->model() == m_model) tree = candidate;

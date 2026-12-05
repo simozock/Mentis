@@ -170,8 +170,9 @@ void MapLayoutTest::branchMovesWithItsDescendants() {
     const QPointF delta = branch.parent->position - before.value(branch.parent);
     QVERIFY(delta.manhattanLength() > 100);
     for (MindNode *node : branch.all()) QCOMPARE(node->position - before.value(node), delta);
-    // Lo spostamento si salva solo sul nodo trascinato; i discendenti lo ereditano.
-    QCOMPARE(branch.parent->manualOffset, delta);
+    // Lo spostamento si salva solo sul nodo trascinato, come distanza dal genitore (FEAT-043); i
+    // discendenti lo seguono.
+    QCOMPARE(branch.parent->manualOffset, branch.parent->position - branch.parent->parent->position);
     QCOMPARE(branch.first->manualOffset, QPointF());
     // Una ridisposizione (per esempio dopo un cambio di titolo altrove) non li separa.
     m_scene->autoLayout();

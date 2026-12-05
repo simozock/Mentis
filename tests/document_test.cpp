@@ -58,6 +58,7 @@ private slots:
     void typedTitlesAndDraggedTopicsAreSteps();
     void annotationsAreUndoableSteps();
     void boundariesKeepOneRunOfSiblings();
+    void floatingTopicGetsItsOwnBoundary();
     void pastedMarkdownBecomesBranchesOrTheWholeMap();
     void exportAndCopiedBranch();
     void exportFolderWithAssets();
@@ -875,6 +876,25 @@ void DocumentTest::annotationsAreUndoableSteps() {
     QVERIFY(document.removeNodes({document.model()->root()->children.front().get()}));
     QVERIFY(document.model()->relations.isEmpty());
     QVERIFY(document.model()->summaries.isEmpty());
+}
+
+// FEAT-052: each floating topic gets a boundary of its own (no siblings); dragged, it keeps it.
+void DocumentTest::floatingTopicGetsItsOwnBoundary() {
+    Document document;
+    document.startUntitled();
+    MindNode *a = document.addChild(nullptr, QStringLiteral("A"));
+    MindNode *free1 = document.addFloatingTopic(QPointF(40, 50), QStringLiteral("Free 1"));
+    MindNode *free2 = document.addFloatingTopic(QPointF(400, 50), QStringLiteral("Free 2"));
+    document.flushPendingStep();
+    QCOMPARE(document.addBoundaries({free1}).size(), 1);
+    QCOMPARE(document.model()->boundaries.front().topics, QStringList{free1->id});
+    QVERIFY(document.addBoundaries({free1}).isEmpty());  // it already has one
+    QCOMPARE(document.addBoundaries({a, free2}).size(), 2);  // one for the main topic, one for the floating topic
+    QCOMPARE(document.model()->boundaries.size(), 3);
+    QCOMPARE(document.model()->boundaries.last().topics, QStringList{free2->id});
+    free1->position = QPointF(90, 10);
+    document.refitBoundaries({free1});
+    QCOMPARE(document.model()->boundaries.front().topics, QStringList{free1->id});
 }
 
 // FEAT-052 point 8: a boundary covers unbroken runs of siblings only; a topic leaving for a place of

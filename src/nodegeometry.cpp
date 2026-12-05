@@ -422,7 +422,10 @@ NodeGeometry::ContentLayout NodeGeometry::contentLayout(bool withNote) const {
         const bool above = m_node->imagePlacement == MindNode::ImagePlacement::Above;
         const qreal imageY = above ? content.top() + padY() : content.top() + block.height();
         layout.image = {centerX - image.width() / 2, imageY, image.width(), image.height()};
-        layout.text = {centerX - block.width() / 2, above ? layout.image.bottom() : content.top(), block.width(), block.height()};
+        // FEAT-022: under an image wider than the text the block goes to the side the text is aligned to.
+        const qreal textX = m_node->textAlign == TextAlign::Destra ? left0 + inner - block.width()
+                          : m_node->textAlign == TextAlign::Centro ? centerX - block.width() / 2 : left0;
+        layout.text = {textX, above ? layout.image.bottom() : content.top(), block.width(), block.height()};
     }
     return layout;
 }
@@ -529,6 +532,15 @@ qreal NodeGeometry::plainWrapWidth(qreal boxWidth) const {
     // with the 16 px padding it was box - 22). Chosen by the user: minus the whole padding, so the text
     // always has the same margin and a long line does not come close to the border.
     return std::max<qreal>(1, boxWidth - (layoutCustomWidth() > 0 ? 2 * padX() : 2 * padX() - 10));
+}
+
+qreal NodeGeometry::plainTextLeft(const QRectF &textBox, qreal width) const {
+    // The block keeps the padding from the side it is aligned to; the box can be wider than the text
+    // (a hand or minimum width).
+    const qreal inset = std::min(padX(), (textBox.width() - width) / 2);
+    if (m_node->textAlign == TextAlign::Centro) return textBox.center().x() - width / 2;
+    if (m_node->textAlign == TextAlign::Destra) return textBox.right() - inset - width;
+    return textBox.left() + inset;
 }
 
 qreal NodeGeometry::minimumCustomWidth() const {

@@ -3,14 +3,15 @@ name: Release
 # The packages of Mentis and the GitHub release that the app's update check reads (FEAT-090).
 # - A tag vX.Y.Z (pushed only on the maintainer's command): Windows installer
 #   Mentis-X.Y.Z-setup-x64.exe, Linux Mentis-X.Y.Z-x86_64.AppImage, macOS Mentis-X.Y.Z-macos.dmg,
-#   Android Mentis-X.Y.Z-android-arm64.apk, SHA256SUMS, the release.
+#   Android Mentis-X.Y.Z-android-arm64.apk and Mentis-X.Y.Z-android.aab (the bundle for Google Play,
+#   FEAT-136), SHA256SUMS, the release.
 # - Run by hand with an existing tag: only the macOS disk image, from that tag's code, added to its
 #   release with the updated SHA256SUMS (a release made without it).
 # - Run by hand without a tag: the three packages from the chosen branch as workflow artifacts, to
 #   try a fix before a version (user's request 2026-11-09); no signing, no release. With
 #   android_only, only the APK (user's request 2026-11-26).
 # - Run by hand from main with an existing tag and android_only: the APK rebuilt from main's code,
-#   signed with the release key, replaces the release's APK and its line in SHA256SUMS (2026-11-26:
+#   signed with the release key, replaces the release's APK and AAB and their lines in SHA256SUMS (2026-11-26:
 #   1.1.0's APK showed Android's default icon). main must still have the release's version.
 # Signing (SignPath Foundation, installer/signpath/README.md) runs only for a tag and only when the
 # secret SIGNPATH_API_TOKEN exists: without it the release is unsigned. Each signing request waits
@@ -286,9 +287,10 @@ jobs:
           path: Mentis-${{ env.VERSION }}-macos.dmg
           if-no-files-found: error
 
-  # The phone app (FEAT-097) for arm64 phones. Versions
-  # from Qt's page for Qt 6.8 (https://doc.qt.io/qt-6.8/android-getting-started.html): JDK 17,
-  # NDK 26.1.10909125, platforms;android-36, build-tools;36.0.0. A tag signs it with the
+  # The phone app (FEAT-097) for arm64 phones. Qt 6.12 like the local builds (FEAT-136, user's
+  # decision 2026-11-26: what was checked on the emulator is what ships; the desktop jobs stay on
+  # 6.8.3). Versions from Qt's page for Qt 6.12 (https://doc.qt.io/qt-6.12/android.html): JDK 21,
+  # NDK 27.2.12479018, platforms;android-36, build-tools;36.0.0. A tag signs it with the
   # maintainer's release key (secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
   # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) and stops without it; test packages get a throwaway
   # key, so they never install over a released copy.
@@ -298,9 +300,9 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      QT_VERSION: '6.8.3'
+      QT_VERSION: '6.12.0'
       QT_ROOT: ${{ github.workspace }}/../qt
-      ANDROID_NDK_VERSION: '26.1.10909125'
+      ANDROID_NDK_VERSION: '27.2.12479018'
       ANDROID_PLATFORM: 'android-36'
       ANDROID_BUILD_TOOLS: '36.0.0'
       RELEASE: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.android_only && github.ref == 'refs/heads/main') }}
@@ -327,7 +329,7 @@ jobs:
           "$sdkmanager" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
       - name: Build
         run: |
-          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export JAVA_HOME="${JAVA_HOME_21_X64}"
           # The translations tool runs at build time: built for the host first.
           cmake -S tools/translations -B build-host -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT/$QT_VERSION/gcc_64"
           cmake --build build-host
@@ -338,7 +340,7 @@ jobs:
             -DQT_HOST_PATH="$QT_ROOT/$QT_VERSION/gcc_64" \
             -DMENTIS_HOST_TRANSLATIONS="$PWD/build-host/tools/translations/MentisTranslations" \
             -DBUILD_TESTING=OFF
-          cmake --build build-android --target MentisMobile_make_apk
+          cmake --build build-android --target MentisMobile_make_apk MentisMobile_make_aab
       # Qt's release build is unsigned and Android refuses it. The key never enters the repository.
       - name: Sign
         env:
@@ -347,7 +349,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export JAVA_HOME="${JAVA_HOME_21_X64}"
           keystore="$RUNNER_TEMP/mentis.keystore"
           if [[ -n "${KEYSTORE_BASE64}" && "${RELEASE}" == "true" ]]; then
             echo "${KEYSTORE_BASE64}" | base64 -d > "$keystore"
@@ -363,11 +365,16 @@ jobs:
           test -n "$unsigned"
           tools="$ANDROID_SDK_ROOT/build-tools/$ANDROID_BUILD_TOOLS"
           apk="Mentis-${VERSION}-android-arm64.apk"
-          "$tools/zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          # -P 16: native libraries on 16 KB page boundaries (Play's rule for API 35+,
+          # https://developer.android.com/16kb-page-size); -p 4 aligned them to 4 KB only.
+          "$tools/zipalign" -f -P 16 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --ks-key-alias "$KEY_ALIAS" --out "$apk" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --print-certs "$apk"
-          rm -f "$keystore" "$apk.idsig"
+          # FEAT-136: every native library 16 KB aligned, in the ELF and in the zip.
+          "$tools/zipalign" -c -P 16 -v 4 "$apk" | grep -E '\.so|Verification'
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          rm -f "$apk.idsig"
           badging="$("$tools/aapt2" dump badging "$apk")"
           package="$(grep -m 1 '^package:' <<< "$badging")"
           echo "$package"
@@ -375,10 +382,24 @@ jobs:
           # The launcher icon is Mentis's, not Android's default.
           grep -m 1 '^application:' <<< "$badging"
           grep -q "^application:.*icon='res/" <<< "$badging"
+          # FEAT-136: the API level Google Play requires (mobile/CMakeLists.txt).
+          grep -m 1 "^targetSdkVersion:" <<< "$badging"
+          grep -q "^targetSdkVersion:'36'" <<< "$badging"
+          # FEAT-136: the bundle for Google Play, signed with the same key. apksigner does not sign
+          # bundles: jarsigner does (https://developer.android.com/build/building-cmdline#sign_manually).
+          # Play re-signs the APKs it makes with its own key (Play App Signing).
+          bundle="$(find build-android -name '*.aab' -path '*outputs/bundle/release/*' | head -n 1)"
+          test -n "$bundle"
+          aab="Mentis-${VERSION}-android.aab"
+          "$JAVA_HOME/bin/jarsigner" -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD             -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$aab" "$bundle" "$KEY_ALIAS"
+          "$JAVA_HOME/bin/jarsigner" -verify "$aab"
+          rm -f "$keystore"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: android
-          path: Mentis-${{ env.VERSION }}-android-arm64.apk
+          path: |
+            Mentis-${{ env.VERSION }}-android-arm64.apk
+            Mentis-${{ env.VERSION }}-android.aab
           if-no-files-found: error
 
   release:
@@ -406,7 +427,8 @@ jobs:
           mkdir dist
           mv artifacts/*/Mentis-* dist/
           cd dist
-          packages=("Mentis-${VERSION}-x86_64.AppImage" "Mentis-${VERSION}-macos.dmg" "Mentis-${VERSION}-android-arm64.apk")
+          packages=("Mentis-${VERSION}-x86_64.AppImage" "Mentis-${VERSION}-macos.dmg" "Mentis-${VERSION}-android-arm64.apk"
+                    "Mentis-${VERSION}-android.aab")
           # Certum: the installer is added later by tools/sign-windows-certum.ps1, with its checksum.
           if [[ "${CERTUM}" != "true" ]]; then packages=("Mentis-${VERSION}-setup-x64.exe" "${packages[@]}"); fi
           sha256sum "${packages[@]}" > SHA256SUMS
@@ -473,7 +495,7 @@ jobs:
           { cat ../.github/release-notes.md; echo; awk '/^## What.s Changed|^\*\*Full Changelog/{found=1} found' body.md; } > notes.md
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file notes.md
 
-  # Run by hand from main: the rebuilt APK replaces the release's.
+  # Run by hand from main: the rebuilt APK and AAB replace the release's.
   replace-android:
     if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.android_only && github.ref == 'refs/heads/main'
     needs: [version, android]
@@ -494,12 +516,15 @@ jobs:
           path: dist
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
-          subject-path: dist/Mentis-${{ env.VERSION }}-android-arm64.apk
+          subject-path: |
+            dist/Mentis-${{ env.VERSION }}-android-arm64.apk
+            dist/Mentis-${{ env.VERSION }}-android.aab
       - name: Replace in the release
         run: |
           cd dist
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --pattern SHA256SUMS
-          { grep -v -- "-android-arm64.apk" SHA256SUMS || true; sha256sum "Mentis-${VERSION}-android-arm64.apk"; } > sums
+          { grep -v -e "-android-arm64.apk" -e "-android.aab" SHA256SUMS || true
+            sha256sum "Mentis-${VERSION}-android-arm64.apk" "Mentis-${VERSION}-android.aab"; } > sums
           mv sums SHA256SUMS
           cat SHA256SUMS
-          gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber "Mentis-${VERSION}-android-arm64.apk" SHA256SUMS
+          gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber "Mentis-${VERSION}-android-arm64.apk"             "Mentis-${VERSION}-android.aab" SHA256SUMS

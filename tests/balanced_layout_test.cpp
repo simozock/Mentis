@@ -60,8 +60,11 @@ private slots:
     void distancesBetweenBranches();
     void branchShapes();
     void dragTargets();
+    void centralTopicDragScrollsTheView();
     void twoMainsStayRight();
     void floatingTopics();
+    void floatingTopicsAttach();
+    void floatingTopicTypedInEveryType();
     void placeFloatingTopicWithTheMouse();
     void branchesFollowTheDirection();
     void collapseBranches();
@@ -69,6 +72,7 @@ private slots:
     void structureCombinations();
     void arrowKeysMoveBetweenNodes();
     void compactMapAndFreeBranches();
+    void freePositionsKeepHandMoves();
     void mapPageNumbering();
     void justifyLevels();
     void branchEndMarksOnTheMap();
@@ -268,7 +272,7 @@ void BalancedLayoutTest::structureAndSidesAreSaved() {
 // rami a destra come allora; un ramo nuovo va dal lato con meno rami e ci resta.
 void BalancedLayoutTest::oldFileWithManualMovesKeepsItsSides() {
     const QJsonObject old{{"root", QJsonObject{{"id", "root"}, {"title", "Vecchia"}, {"children", QJsonArray{
-        QJsonObject{{"id", "a"}, {"title", "A"}, {"manualDx", 30.0}, {"manualDy", 0.0}},
+        QJsonObject{{"id", "a"}, {"title", "A"}, {"parentDx", 300.0}, {"parentDy", 0.0}},
         QJsonObject{{"id", "b"}, {"title", "B"}}}}}}};
     QVERIFY(m_model->fromJson(old));
     QCOMPARE(m_model->balanced, false);
@@ -390,7 +394,8 @@ void BalancedLayoutTest::balanceSwitchOffAndOn() {
     QCOMPARE(m[0]->side, MindNode::Side::Right);
     QCOMPARE(m[3]->side, MindNode::Side::Left);
     // Spento: uno spostamento a mano resta (passo a se').
-    m[0]->manualOffset = QPointF(40, 0);
+    const QPointF handMove = before[0] - m_model->root()->position + QPointF(40, 0);  // FEAT-043: from the parent
+    m[0]->manualOffset = handMove;
     m_scene->autoLayout();
     QCOMPARE(m[0]->position, before[0] + QPointF(40, 0));
     m_window->findChild<Document *>()->markChanged();
@@ -407,7 +412,7 @@ void BalancedLayoutTest::balanceSwitchOffAndOn() {
     trigger(QKeySequence::Undo);  // un passo: di nuovo spento, con lo spostamento
     QCOMPARE(m_model->balanced, false);
     QVERIFY(!toggle->isChecked());
-    QCOMPARE(m[0]->manualOffset, QPointF(40, 0));
+    QCOMPARE(m[0]->manualOffset, handMove);
     QCOMPARE(m[0]->position, before[0] + QPointF(40, 0));
     trigger(QKeySequence::Redo);
     QCOMPARE(m_model->balanced, true);
@@ -651,6 +656,35 @@ void BalancedLayoutTest::dragReordersWithBalance() {
     QCOMPARE(m_model->root()->position, QPointF(0, 0));
 }
 
+// User's decision 2026-12-05: dragging the central topic scrolls the view, with and without balance.
+// The map does not move, not even a selected topic dragged along, and nothing goes in the history.
+void BalancedLayoutTest::centralTopicDragScrollsTheView() {
+    const QList<MindNode *> m = newMap({1, 1});
+    MindNode *root = m_model->root();
+    auto *document = m_window->findChild<Document *>();
+    for (const bool balanced : {true, false}) {
+        m_window->setBalanced(balanced);
+        step();
+        m_view->centerOn(itemFor(root));
+        QApplication::processEvents();
+        itemFor(m[0])->setSelected(true);
+        const QPointF rootBefore = root->position, mainBefore = m[0]->position;
+        const QPoint rootOnScreen = m_view->mapFromScene(root->position);
+        const bool undoBefore = document->canUndo();
+        const QRectF from = box(root);
+        dragTo(root, QPointF(from.center().x(), from.top() + 4) + QPointF(60, 40) / m_view->transform().m11());
+        QCOMPARE(root->position, rootBefore);
+        QCOMPARE(m[0]->position, mainBefore);
+        QCOMPARE(itemFor(root)->opacity(), 1.0);
+        QCOMPARE(document->canUndo(), undoBefore);
+        const QPoint moved = m_view->mapFromScene(root->position) - rootOnScreen;
+        QVERIFY2(std::abs(moved.x() - 60) <= 2 && std::abs(moved.y() - 40) <= 2,
+                 qPrintable(QStringLiteral("balanced %1: the view scrolled by %2, %3").arg(balanced).arg(moved.x()).arg(moved.y())));
+    }
+    m_window->setBalanced(true);
+    step();
+}
+
 // FEAT-015 (foto dell'utente 2026-10-21): sopra un nodo = suo figlio in fondo; oltre il
 // suo lato esterno = suo figlio fra i fratelli all'altezza del mouse; il segnaposto sta dove
 // comparira' il nodo. A sinistra i rami principali vanno dal basso in alto.
@@ -724,6 +758,80 @@ void BalancedLayoutTest::floatingTopics() {
     QCOMPARE(fresh->title, MindMapModel::defaultTitle(m_model->root(), 3));
     trigger(QKeySequence::Undo);  // un passo: torna ramo principale
     QVERIFY(!m_model->root()->children[0]->floating);
+}
+
+// FEAT-058: a floating topic dropped on a topic becomes its child, with its branch; dropped on the
+// central topic a main topic; on the background it only moves. One step each.
+void BalancedLayoutTest::floatingTopicsAttach() {
+    const QList<MindNode *> m = newMap({1, 0, 0});
+    MindNode *root = m_model->root();
+    m_window->findChild<Document *>()->markChanged();
+    step();
+    dragTo(m[0], box(root).center() + QPointF(0, 260));
+    step();
+    QVERIFY(m[0]->floating);
+    dragTo(m[0], box(root).center() + QPointF(300, 320));  // the background: still floating
+    step();
+    QVERIFY(m[0]->floating);
+    dragTo(m[0], box(m[1]).center());
+    step();
+    QVERIFY(!m[0]->floating);
+    QCOMPARE(m[0]->parent, m[1]);
+    QCOMPARE(m[0]->children.size(), size_t(1));
+    QVERIFY(box(m[0]).left() > box(m[1]).right() || box(m[0]).right() < box(m[1]).left());  // laid out beside it
+    trigger(QKeySequence::Undo);  // one step: floating again
+    MindNode *floating = m_model->root()->children.back().get();
+    QVERIFY(floating->floating);
+    m_scene->autoLayout();
+    dragTo(floating, box(m_model->root()).center());
+    step();
+    QVERIFY(!floating->floating);
+    QCOMPARE(floating->parent, m_model->root());
+    QVERIFY(m_scene->sideOf(floating) != 0);
+    QVERIFY(std::none_of(m_model->root()->children.cbegin(), m_model->root()->children.cend(), [](const auto &child) { return child->floating; }));
+}
+
+// Reported 2026-12-05: after typing in a new floating topic, Enter seemed to attach it to the central
+// topic: the first Enter confirms the title, a second one added a main topic. Now nothing is added.
+void BalancedLayoutTest::floatingTopicTypedInEveryType() {
+    using MapStructure::Type;
+    for (const Type type : {Type::MindMap, Type::LogicChart, Type::OrgChart, Type::TreeChart, Type::Brace,
+                            Type::Timeline, Type::Fishbone, Type::TreeTable})
+    for (const MapStructure::Direction direction : MapStructure::directions(type)) {
+        newMap({0, 0});
+        m_model->root()->structure = MapStructure::typeKey(type);
+        m_model->root()->structureDirection = MapStructure::directionKey(direction);
+        m_scene->autoLayout();
+        m_window->findChild<Document *>()->markChanged();
+        step();
+        m_window->startFloatingPlacement();
+        const QPoint at = m_view->mapFromScene(box(m_model->root()).center() + QPointF(0, 300));
+        QTest::mouseClick(m_view->viewport(), Qt::LeftButton, {}, at);
+        MindNode *placed = m_model->root()->children.back().get();
+        QVERIFY(placed->floating);
+        const size_t before = m_model->root()->children.size();
+        QTest::keyClicks(m_view, QStringLiteral("abc"));
+        QTest::keyClick(m_view, Qt::Key_Return);  // confirms the title
+        QApplication::processEvents();
+        const QString name = MapStructure::typeKey(type) + ' ' + MapStructure::directionKey(direction);
+        QVERIFY2(placed->floating, qPrintable(name));
+        QVERIFY2(placed->parent == m_model->root(), qPrintable(name));
+        QCOMPARE(placed->title, QStringLiteral("abc"));
+        QVERIFY2(m_model->root()->children.size() == before, qPrintable(name));
+        QTest::keyClick(m_view, Qt::Key_Return);  // a second Enter adds nothing (user's decision 2026-12-05)
+        QApplication::processEvents();
+        QVERIFY2(m_model->root()->children.size() == before, qPrintable(name));
+        QVERIFY(m_scene->selectedNode() == placed);
+        // A child of a floating topic: Enter adds its sibling, as for any other topic.
+        MindNode *child = m_model->addChild(placed);
+        m_scene->autoLayout();
+        m_scene->selectNode(child);
+        QTest::keyClick(m_view, Qt::Key_Return);
+        QApplication::processEvents();
+        QVERIFY2(placed->children.size() == 2, qPrintable(name));
+        QVERIFY(!placed->children.back()->floating);
+        QVERIFY(m_scene->selectedNode() == placed->children.back().get());
+    }
 }
 
 // + > Argomento mobile (richiesta dell'utente 2026-10-21): l'argomento segue il cursore e un
@@ -1001,8 +1109,10 @@ void BalancedLayoutTest::arrowKeysMoveBetweenNodes() {
     QVERIFY(m_scene->selectedNodes().contains(m[1]));
     QTest::keyClick(m_view, Qt::Key_Up, Qt::ControlModifier);  // back on one already selected
     QCOMPARE(m_scene->selectedNodes().size(), 3);
-    QTest::keyClick(m_view, Qt::Key_Down);  // a plain arrow with several selected: nothing
-    QCOMPARE(m_scene->selectedNodes().size(), 3);
+    // A plain arrow with several selected drops the others and goes on from the one reached last.
+    QCOMPARE(qgraphicsitem_cast<NodeItem *>(m_scene->focusItem())->node(), m[0]);
+    QTest::keyClick(m_view, Qt::Key_Left);
+    QCOMPARE(m_scene->selectedNodes(), QList<MindNode *>{root});
     // Organigramma: in basso i figli, ai lati i fratelli.
     const QList<MindNode *> o = newMap({1, 1});
     m_model->root()->structure = QStringLiteral("org");
@@ -1062,6 +1172,102 @@ void BalancedLayoutTest::compactMapAndFreeBranches() {
     QCOMPARE(m[0]->lineColor, m_model->root()->text);
     QCOMPARE(m[0]->children[0]->lineColor, m_model->root()->text);
     style.coloredBranches = true;
+    emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+}
+
+// FEAT-043 (user's decisions 2026-12-02): with free positions a topic moved by hand keeps its distance
+// from its parent whatever its siblings do; a new sibling does not land on it; a main topic dropped on
+// the other side of the central topic takes that side; on a fishbone dragging only reorders.
+void BalancedLayoutTest::freePositionsKeepHandMoves() {
+    QList<MindNode *> m = newMap({3, 0});
+    NodeStyle::SheetStyle style = m_model->sheetStyle;
+    style.freeBranches = true;
+    emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+    const auto near = [](const QPointF &a, const QPointF &b) { return (a - b).manhattanLength() < 1; };
+    // 1. Moved by hand: a sibling added or deleted does not move it.
+    MindNode *main = m[0];
+    MindNode *moved = main->children[1].get();
+    dragTo(moved, box(moved).center() + QPointF(90, 10));
+    step();
+    QVERIFY(!moved->manualOffset.isNull());
+    const QPointF fromParent = moved->position - main->position;
+    m_model->addChild(main, QStringLiteral("Added"));
+    m_scene->autoLayout();
+    QVERIFY2(near(moved->position - main->position, fromParent), "a new sibling moved the topic placed by hand");
+    m_model->removeNode(main->children[0].get());
+    m_scene->autoLayout();
+    QVERIFY2(near(moved->position - main->position, fromParent), "a deleted sibling moved the topic placed by hand");
+    // 2. A new topic does not land on a sibling moved where it would go.
+    m = newMap({2, 0});
+    emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+    main = m[0];
+    MindNode *second = main->children[1].get();
+    dragTo(second, box(second).center() + QPointF(0, box(second).height() + 8));
+    step();
+    MindNode *fresh = m_model->addChild(main, QStringLiteral("New"));
+    m_scene->autoLayout();
+    QApplication::processEvents();
+    for (const auto &child : main->children)
+        if (child.get() != second) QVERIFY2(!box(child.get()).intersects(box(second)), qPrintable(child->title));
+    QVERIFY(box(fresh).isValid());
+    // 3. A main topic dropped left of the central topic takes the left side; its children grow left.
+    QCOMPARE(m_scene->sideOf(main), 1);
+    const QRectF centre = box(m_model->root());
+    dragTo(main, QPointF(centre.left() - 260, box(main).center().y()));
+    step();
+    QCOMPARE(main->side, MindNode::Side::Left);
+    QCOMPARE(m_scene->sideOf(main), -1);
+    QVERIFY(box(main).right() < centre.left());
+    for (const auto &child : main->children) QVERIFY2(box(child.get()).right() < box(main).left(), qPrintable(child->title));
+    trigger(QKeySequence::Undo);  // one step: back on the right with the children there
+    QCOMPARE(main->side, MindNode::Side::Right);
+    QVERIFY(box(main->children[0].get()).left() > box(main).right());
+    // 5. A subtopic dropped over the neighbouring branch stays where it was dropped (its own branch
+    // does not move away from it).
+    m = newMap({2, 2});
+    emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+    MindNode *lower = m[1]->children[0].get();
+    const QRectF from = box(lower);
+    const QPointF target = box(m[0]->children[1].get()).center() + QPointF(20, 0);
+    const QPointF expected = lower->position + (target - QPointF(from.center().x(), from.top() + 4));
+    dragTo(lower, target);
+    step();
+    QVERIFY2((lower->position - expected).manhattanLength() < 3, "the dropped topic was pushed away");
+    // 6. A main topic and its subtopic dragged together across: the subtopic stays where it was dropped,
+    // whichever of the two is grabbed.
+    for (const bool grabChild : {false, true}) {
+        m = newMap({1, 0});
+        emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+        MindNode *head = m[0];
+        MindNode *leaf = head->children[0].get();
+        m_scene->clearSelection();
+        itemFor(head)->setSelected(true);
+        itemFor(leaf)->setSelected(true);
+        const QRectF middle = box(m_model->root());
+        const MindNode *grabbed = grabChild ? leaf : head;
+        const QRectF grabbedBox = box(grabbed);
+        const QPointF delta(middle.left() - 300 - grabbedBox.center().x(), 0);
+        const QPointF leafExpected = leaf->position + delta;
+        dragTo(grabbed, QPointF(grabbedBox.center().x(), grabbedBox.top() + 4) + delta);
+        step();
+        QCOMPARE(head->side, MindNode::Side::Left);
+        QVERIFY2((leaf->position - leafExpected).manhattanLength() < 3, grabChild ? "grabbed the subtopic" : "grabbed the main topic");
+    }
+    // 4. Fishbone: main topics and subtopics only reorder, a hand move is not applied.
+    m = newMap({2, 1});
+    emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+    m_model->root()->structure = QStringLiteral("fishbone");
+    m_scene->autoLayout();
+    MindNode *sub = m[0]->children[0].get();
+    QVERIFY(m_scene->isReorderDrag(m[0]));
+    QVERIFY(m_scene->isReorderDrag(sub));
+    const QPointF mainAt = m[0]->position, subAt = sub->position;
+    m[0]->manualOffset = QPointF(50, 300);
+    sub->manualOffset = QPointF(-40, 200);
+    m_scene->autoLayout();
+    QVERIFY(near(m[0]->position, mainAt));
+    QVERIFY(near(sub->position, subAt));
+    style.freeBranches = false;
     emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
 }
 
@@ -1260,6 +1466,31 @@ void BalancedLayoutTest::snapshotForVisualReview() {
         QTest::qWait(400);
         QVERIFY(m_window->grab().save(dir + QLatin1Char('/') + name));
     };
+    // FEAT-043: free positions in every structure: a subtopic moved by hand, then a new subtopic and a
+    // new main topic added (they must not land on it).
+    for (const QString &key : {QStringLiteral("mindmap"), QStringLiteral("logic"), QStringLiteral("org"), QStringLiteral("tree"),
+                               QStringLiteral("brace"), QStringLiteral("timeline"), QStringLiteral("fishbone")}) {
+        const QList<MindNode *> m = newMap({3, 2});
+        NodeStyle::SheetStyle style = m_model->sheetStyle;
+        style.freeBranches = true;
+        emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+        m_model->root()->structure = key;
+        m_scene->autoLayout();
+        MindNode *moved = m[0]->children[1].get();
+        dragTo(moved, box(moved).center() + QPointF(30, box(moved).height() + 6));
+        step();
+        m_view->centerOn(itemFor(m_model->root()));
+        QTest::qWait(200);
+        QVERIFY(m_window->grab().save(dir + QStringLiteral("/free-%1-1-moved.png").arg(key)));
+        m_model->addChild(m[0], QStringLiteral("New subtopic"));
+        m_model->addChild(m_model->root(), QStringLiteral("New main topic"));
+        m_scene->autoLayout();
+        m_view->centerOn(itemFor(m_model->root()));
+        QTest::qWait(200);
+        QVERIFY(m_window->grab().save(dir + QStringLiteral("/free-%1-2-added.png").arg(key)));
+        style.freeBranches = false;
+        emit m_window->findChild<SheetStylePanel *>()->sheetStyleChosen(style);
+    }
     shoot({0, 0, 0, 0}, QStringLiteral("balanced-four.png"));
     shoot({13, 0, 0, 0}, QStringLiteral("balanced-big-branch.png"));
     shoot({3, 2, 4, 1, 2}, QStringLiteral("balanced-mixed.png"));

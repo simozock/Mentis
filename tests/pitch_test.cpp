@@ -329,10 +329,11 @@ void PitchTest::tabAndPresentButton() {
     QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
     qobject_cast<QStackedWidget *>(m_window->centralWidget())->setCurrentIndex(1);  // editor
     auto *present = m_window->findChild<QToolButton *>(QStringLiteral("PresentButton"));
-    auto *icons = m_window->findChild<QToolButton *>(QStringLiteral("IconPanelToggle"));
-    QVERIFY(present && icons);
-    QCOMPARE(present->parentWidget(), icons->parentWidget());
-    QVERIFY(present->x() < icons->x());
+    auto *focus = m_window->findChild<QToolButton *>(QStringLiteral("FocusModeToggle"));
+    QVERIFY(present && focus);
+    // Last in the focus mode group (user, 2026-12-05).
+    QCOMPARE(present->parentWidget(), focus->parentWidget());
+    QVERIFY(present->x() > focus->x());
     QAction *presentAction = nullptr;
     for (auto *action : m_window->findChildren<QAction *>())
         if (action->text() == QStringLiteral("Present")) presentAction = action;

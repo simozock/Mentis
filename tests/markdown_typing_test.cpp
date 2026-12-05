@@ -9,6 +9,7 @@
 #include "nodeitem.h"
 #include "noteeditor.h"
 #include "performance.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -111,8 +112,7 @@ void MarkdownTypingTest::typeInMapTitle(MindNode *node, const QString &text) {
 }
 
 QTreeView *MarkdownTypingTest::showOutliner() {
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner") || button->text() == QStringLiteral("Mind map")) { button->click(); break; }
+    chooseView(&*m_window, QStringLiteral("Outliner"));
     QApplication::processEvents();
     for (auto *tree : m_window->findChildren<QTreeView *>())
         if (tree->isVisible() && tree->model()) return tree;
@@ -188,7 +188,7 @@ void MarkdownTypingTest::outlinerTitleHighlight() {
     QCOMPARE(node->title, QStringLiteral("[x] Fatto bene"));  // FEAT-124: no checkbox from "[x] "
     QVERIFY2(node->titleHtml.contains(QStringLiteral("#fff3a3"), Qt::CaseInsensitive), qPrintable(node->titleHtml));
     QCOMPARE(node->task, MindNode::Task::None);
-    showOutliner();  // torna alla mappa
+    chooseView(&*m_window, QStringLiteral("Mind map"));
 }
 
 void MarkdownTypingTest::noteListLinkAndCode() {

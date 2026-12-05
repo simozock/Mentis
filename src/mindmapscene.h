@@ -241,9 +241,9 @@ private:
     // B7 (2026-10-13): posizioni calcolate dal layout automatico (MapLayout), poi i lati di crescita.
     void computeAutoPositions();
     void justifyLevels();  // FEAT-043
-    // BUG-013: posizione = automatica + spostamenti a mano del nodo e di tutti gli antenati.
-    void placeBranch(MindNode *node, QPointF inheritedOffset);
-    static QPointF inheritedOffset(const MindNode *node);
+    // FEAT-043: positions from MapLayout::placedPositions (hand moves kept from the parent, BUG-013:
+    // a branch follows its moved ancestor).
+    void placeBranch(MindNode *top);
     // BUG-013: durante il trascinamento di un nodo, i discendenti che lo seguono e la loro distanza
     // da lui all'inizio (per nodo trascinato; vuoto fuori dal trascinamento).
     struct Follower {
@@ -256,9 +256,12 @@ private:
     // FEAT-015: anteprima del nodo sotto il mouse e indicatore della destinazione.
     void onReorderMoved(NodeItem *item, const QPointF &scenePos);
     void onReorderFinished(NodeItem *item, const QPointF &scenePos, bool dropped);
+    void onFloatingMoved(NodeItem *item, const QPointF &scenePos);
+    void showReorderIndicator(const ReorderTarget &target);
     QGraphicsItem *m_reorderGhost = nullptr;
     QGraphicsPathItem *m_reorderIndicator = nullptr;
     QPointF m_reorderGrabOffset;  // dal mouse al centro del nodo all'inizio del trascinamento
+    ReorderTarget m_floatingTarget;  // FEAT-058: the topic a dragged floating topic would attach to
     bool m_deferredUpdates = false;
     QSet<MindNode *> m_deferredNodes;
     void updateEdge(MindNode *child);

@@ -834,17 +834,17 @@ void StylePageTest::textSectionAppliesToAllSelectedNodes() {
     QApplication::processEvents();
     for (MindNode *node : nodes) QCOMPARE(node->fontWeight, 700);
     QVERIFY(m_page->boldButton()->isChecked());
-    m_page->alignButton(TextAlign::Centro)->click();
+    m_page->alignButton(TextAlign::Destra)->click();
     QApplication::processEvents();
-    for (MindNode *node : nodes) QCOMPARE(node->textAlign, TextAlign::Centro);
-    QVERIFY(m_page->alignButton(TextAlign::Centro)->isChecked() && !m_page->alignButton(TextAlign::Sinistra)->isChecked());
+    for (MindNode *node : nodes) QCOMPARE(node->textAlign, TextAlign::Destra);
+    QVERIFY(m_page->alignButton(TextAlign::Destra)->isChecked() && !m_page->alignButton(TextAlign::Centro)->isChecked());
     // Ctrl+Z annulla solo l'allineamento, poi solo il grassetto.
     flushHistory();
     action(QStringLiteral("Ctrl+Z"))->trigger();
     QApplication::processEvents();
     const auto &children = m_model->root()->children;
     const MindNode *first = children[children.size() - 2].get();
-    QCOMPARE(first->textAlign, TextAlign::Sinistra);
+    QCOMPARE(first->textAlign, TextAlign::Centro);
     QCOMPARE(first->fontWeight, 700);
     // Mixed values (18 pt and the central topic 22.5 pt): "—".
     select({children[children.size() - 2].get(), m_model->root()});
@@ -902,6 +902,7 @@ void StylePageTest::alignmentPlacesTextInsideTheNode() {
     node->customWidth = 300;
     QVERIFY(m_model->setStyle({node}, StyleProperty::FillColor, QColor("#fff4cf")));
     QVERIFY(m_model->setStyle({node}, StyleProperty::TextColor, QColor("#172033")));
+    QVERIFY(m_model->setStyle({node}, StyleProperty::TextAlign, static_cast<int>(TextAlign::Sinistra)));
     m_scene->autoLayout();
     QApplication::processEvents();
     const auto [leftOnLeft, rightOnLeft] = textMargins(node);

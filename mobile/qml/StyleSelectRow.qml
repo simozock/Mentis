@@ -27,6 +27,8 @@ AbstractButton {
     property var topicPreview: ({})
     readonly property bool showsTopic: topicPreview.title !== undefined
     property var menu                 // the panel's StyleChoiceMenu
+    // The choices as wide as this row; false for a hidden row placed over a small button.
+    property bool listMatchesRow: true
     signal picked(var value)
     signal removed(var value)  // FEAT-122 C1: the × of a choice marked `saved` (a saved currency)
 

@@ -851,8 +851,8 @@ QList<MindNode *> resolveTree(MindNode *root, const QStringList &palette, const 
         next.underline = style.underline.value_or(false);
         next.strikeOut = style.strikeOut.value_or(next.strikeOut);
         next.textCase = style.textCase.value_or(TextCase::Nessuna);
-        // Il centrale centrato (foto dell'utente 2026-10-21), gli altri a sinistra.
-        next.textAlign = style.textAlign.value_or(depth == 0 ? TextAlign::Centro : TextAlign::Sinistra);
+        // Every topic centred by default (user's request 2026-11-30; before, only the central one).
+        next.textAlign = style.textAlign.value_or(TextAlign::Centro);
         // FEAT-072: the shape applies to the lines towards the topic's own children only;
         // deeper levels keep the map default (live check 2026-10-22, before: inherited).
         next.branchShape = style.branchShape.value_or(BranchShape::Auto);

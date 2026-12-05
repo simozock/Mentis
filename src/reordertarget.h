@@ -48,4 +48,8 @@ struct ReorderTarget {
         std::function<QPointF(const MindNode *, bool right)> branchStart;
     };
     static ReorderTarget at(const Scene &scene, const MindNode *dragged, const QPointF &point);
+
+private:
+    // FEAT-043: a main topic or subtopic of a timeline or a fishbone (MapLayout::laidOnAxis).
+    static ReorderTarget onAxis(const Scene &scene, const MindNode *dragged, const QPointF &point);
 };

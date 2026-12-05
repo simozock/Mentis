@@ -19,21 +19,34 @@ ApplicationWindow {
         target: Qt.application
         function onStateChanged() {
             if (Qt.application.state !== Qt.ApplicationActive) mobileMap.save()
-            else storageAccess.recheck()  // the access may have been given in the system settings
+            else storageAccess.recheck()  // the folder's permission may have been revoked meanwhile
         }
     }
 
-    // FEAT-105 decision 1: the Mentis folder at the root of the internal storage needs the access
-    // to all files; asked on the Home until it is given or the user answers "Not now". Once given,
-    // the maps kept so far in the app's own folder move there.
+    // FEAT-136: the Mentis folder is chosen with the system folder picker, asked on the Home until
+    // a folder is chosen or the modal is closed ("not now"). Once chosen, the maps kept so far in
+    // the app's own folder move there; a revoked permission brings them back there and asks again.
     StorageAccess {
         id: storageAccess
-        onGranted: { library.reload(); home.showError(library.lastError) }
+        onGranted: {
+            library.reload()
+            home.showError(library.lastError)
+            storageAccess.releasePrevious()  // only now: the old folder's maps had to be read
+        }
+        onLost: {
+            library.reload()
+            home.showError(library.lastError)
+            if (!storageAccess.declined) folderAccess.open()
+        }
     }
     Component.onCompleted: if (storageAccess.needed && !storageAccess.declined) folderAccess.open()
 
     function openMap(url) {
         if (mobileMap.openUrl(url, library)) stack.push(mapPage)
+        else home.showError(mobileMap.lastError)
+    }
+    function openEntry(path) {
+        if (mobileMap.openEntry(path, library)) stack.push(mapPage)
         else home.showError(mobileMap.lastError)
     }
 
@@ -67,6 +80,7 @@ ApplicationWindow {
             id: home
             library: library
             onOpenRequested: url => window.openMap(url)
+            onEntryOpenRequested: path => window.openEntry(path)
             onCreateRequested: (folder, name, variant) => window.createMap(folder, name, variant)
             onSettingsRequested: stack.push(settingsPage)
         }
@@ -76,6 +90,8 @@ ApplicationWindow {
         id: settingsPage
         SettingsPage {
             objectName: "settingsPage"
+            mapLibrary: library
+            folderPicker: storageAccess
             onBackRequested: stack.pop()
         }
     }
@@ -93,7 +109,12 @@ ApplicationWindow {
         }
     }
 
-    function backHome() { stack.pop(); library.refresh() }
+    // FEAT-136: a map of a picked folder is written back from its working copy once closed.
+    function backHome() {
+        stack.pop()
+        home.showError(library.writeBackPending())
+        library.refresh()
+    }
 
     ModalDialog {
         id: folderAccess
@@ -101,22 +122,19 @@ ApplicationWindow {
         title: qsTr("Mentis folder")
         anchors.centerIn: parent
         width: Math.min(window.width - 8 * Theme.grid, 400)
+        // The X means "not now": the Home does not ask again (the Settings can still choose one).
+        onCloseClicked: storageAccess.decline()
         Label {
             width: folderAccess.availableWidth
-            text: qsTr("Mentis keeps your maps in the Mentis folder of the internal storage, where every file manager finds them. To create it, Android asks you to allow access to all files.")
+            text: qsTr("Mentis keeps your maps in a folder you choose, where every file manager finds them. Choose the Mentis folder, or create it.")
             wrapMode: Text.Wrap
             color: Theme.darkText
             font.pixelSize: Theme.bodySize
         }
         buttons: [
             DarkButton {
-                objectName: "folderAccessLaterButton"
-                text: qsTr("Not now")
-                onClicked: { storageAccess.decline(); folderAccess.close() }
-            },
-            DarkButton {
-                objectName: "folderAccessAllowButton"
-                text: qsTr("Allow")
+                objectName: "folderAccessChooseButton"
+                text: qsTr("Choose folder")
                 primary: true
                 onClicked: { folderAccess.close(); storageAccess.request() }
             }

@@ -437,6 +437,8 @@
     "Not now": "",
     "Start the tour": "",
     "Show me": "",
+    "The **top bar** has more commands: relationship, summary, boundary.\n**Insert** adds images, notes, links, formulas and more.": "",
+    "A document can hold many **sheets**:\n- pick one here, **+** adds one\n- drag a sheet in the list to reorder it\n- the buttons next to it rename, duplicate or delete it": "",
     "Report a bug": "",
     "Hi, I'm Mentis, your study brain!\nShall I show you around? It takes **two minutes**.": "",
     "Your first time in the **Gantt**!\nShall I show you what is where? It takes a minute.": "",
@@ -448,13 +450,11 @@
     "A selected topic has a **small bar** above it: relationship, link, image, note, checkbox, sticker, format painter.\n- **+** beside it: a subtopic\n- **+** below it: a topic at the same level": "",
     "Double-click a title and **select some words**: a bar appears with bold, italic, colour and more, just for them.": "",
     "**Drag** a topic:\n- onto empty space to place it\n- onto another topic to move it there": "",
-    "The **top bar** has the same commands: sibling, subtopic, relationship, summary, boundary.\n**Insert** adds images, notes, links, formulas and more.": "",
     "The **side panel** has three pages:\n- **Style**: the selected topics\n- **Pitch**: how they look on the slides\n- **Map**: structure, colour theme, background": "",
     "Try it: **click a topic** (the arrow shows one), then pick another colour on **Style**.": "",
     "**Markers and Stickers**: click a topic, then a marker or a sticker to add it.\n- Markers: priority, progress, flags\n- **New collection**: your own stickers\n- Right-click a sticker to edit it\nThe lit button shows or hides this panel.": "",
     "**Present** (`F5`) turns the map into slides, one branch at a time.\nThe **Pitch** page decides how each topic looks.": "",
     "**Focus mode** hides the bars and leaves just the map; `Esc` brings everything back.\n**?** opens the manual.": "",
-    "A document can hold many **sheets**:\n- pick one here, **+** adds one\n- drag a sheet in the list to reorder it\n- right-click to rename, duplicate or delete": "",
     "The same topics in three **views**:\n- **Mind map**\n- **Outliner**: a list\n- **Gantt**: a plan in time\n**Next** shows you the other two.": "",
     "Back on the map. Mentis **saves as you go**: this button shows the state, `Ctrl+S` saves now.": "",
     "There is more to discover:\n- map types and styles\n- **Settings** and each panel's options\n- connecting your **AI agent**\nFound a bug? Please report it: it helps a lot!": "",
@@ -464,7 +464,7 @@
     "Up here:\n- one level in, one level out\n- **+** adds content: text, formula, image, note, sticker, marker, file, label, checkbox": "",
     "**Select some words** while you write: a bar offers bold, italic, strikethrough, underline and highlight.\nMarkdown works too.": "",
     "- Drag a row by its **six dots** to move its branch\n- Click a **bullet** to fold its subtopics\n- Right-click a row to copy, duplicate or delete it": "",
-    "These buttons switch to the **mind map** and the **Gantt**.": "",
+    "This select switches to the **mind map** and the **Gantt**.": "",
     "That's the outliner! Press `F1` here for its manual.": "",
     "The **Gantt** is the sheet as a plan: tasks on the left, their bars on a timeline.\nEach task is a topic of the map.": "",
     "Here:\n- **Add task** (`Enter`) and **Add subtask**\n- **Level up** / **Level down** (`Shift+Tab` / `Tab`)\n- **Link in a chain**: dependencies of the selected tasks\n- **Go to today**": "",
@@ -908,9 +908,8 @@
   },
   "Main": {
     "Mentis folder": "",
-    "Mentis keeps your maps in the Mentis folder of the internal storage, where every file manager finds them. To create it, Android asks you to allow access to all files.": "",
-    "Not now": "",
-    "Allow": "",
+    "Mentis keeps your maps in a folder you choose, where every file manager finds them. Choose the Mentis folder, or create it.": "",
+    "Choose folder": "",
     "Save failed": "",
     "The latest changes have not been saved. Close anyway?": "",
     "Close": ""
@@ -959,8 +958,6 @@
     "Main menu": "",
     "Open the library": "",
     "Mind map": "",
-    "Add sibling; with no selection, adds to the main topic": "",
-    "Add a child to the selected node": "",
     "Create a relationship; with no selection, creates a floating node": "",
     "Add a summary to the selected node": "",
     "Draw a dashed boundary around the selected nodes": "",
@@ -1261,6 +1258,7 @@
     "Map added to the Mentis folder": "",
     "Mentis folder": "",
     "Link…": "",
+    "Switch view": "",
     "Back": "",
     "New folder": "",
     "No maps in this folder yet.": "",
@@ -1427,6 +1425,7 @@
     "Mind map": "",
     "Show contents": "",
     "Gantt": "",
+    "Map": "",
     "Open program or script?": "",
     "\"%1\" is a program or a script: it can change your computer. Open it only if you trust where it comes from.": "",
     "Open": "",
@@ -1436,7 +1435,6 @@
     "Copy the selected topics": "",
     "Copy the topic": "",
     "Paste under the topic": "",
-    "Relationship": "",
     "Boundary": "",
     "Add a boundary around the selected topics": "",
     "Add a boundary around the topic": "",
@@ -2140,6 +2138,7 @@
   },
   "SettingsPage": {
     "Press a key…": "",
+    "Not chosen: the maps are in the app's own folder.": "",
     "Tap a field, then press the keys on a hardware keyboard. Changes apply immediately.": ""
   },
   "SheetMenu": {
@@ -2501,6 +2500,13 @@
   "VariantPicker": {
     "White background": "",
     "Background %1": ""
+  },
+  "WorkingCopies": {
+    "The map %1 is not in the Mentis folder yet: %2": "",
+    "The map cannot be read: %1": "",
+    "the copy is incomplete": "",
+    "the old file cannot be replaced": "",
+    "the file cannot be renamed": ""
   },
   "main": {
     "Save a deterministic screenshot of the Home and quit.": "",

@@ -8,7 +8,7 @@ The sheet as a list, one row per topic, indented by level. Every change appears 
 
 ## Open the outliner
 
-Click **Outliner** at the bottom right or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>. The same button, now **Mind map**, brings the map back.
+Choose **Outliner** in the view list at the top left, next to Home, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>. Choose **Mind map** there to bring the map back.
 
 Or: **Main menu** › **View** › **Outliner**.
 

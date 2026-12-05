@@ -292,6 +292,37 @@ qreal MapLayout::layoutSubtree(MindNode *node, int depth, qreal &cursor, int sig
 
 bool MapLayout::childrenHidden(const MindNode *node) { return node->parent && node->collapsed; }
 
+// FEAT-043 Justify (user's decision 2026-10-24): same width per level across the sheet; a width set by
+// hand is widened too. Floating topics, and the nodes an Org chart or Tree table lays out (the grid will
+// join them), are left out with their whole subtree; so are collapsed subtrees.
+QHash<const MindNode *, qreal> MapLayout::justifiedWidths(const MindNode *root,
+                                                          const std::function<qreal(const MindNode *)> &naturalWidth) {
+    QList<QList<std::pair<const MindNode *, qreal>>> levels;
+    const std::function<void(const MindNode *, int)> visit = [&](const MindNode *node, int depth) {
+        const MapStructure::Type type = MapStructure::typeOf(node);
+        if (childrenHidden(node) || type == MapStructure::Type::OrgChart || type == MapStructure::Type::TreeTable) return;
+        for (const auto &child : node->children) {
+            if (child->floating) continue;
+            const qreal natural = naturalWidth(child.get());
+            if (natural < 0) continue;  // not shown
+            if (levels.size() <= depth) levels.resize(depth + 1);
+            levels[depth].append({child.get(), natural});
+            visit(child.get(), depth + 1);
+        }
+    };
+    if (root) visit(root, 0);
+    QHash<const MindNode *, qreal> widths;
+    for (const auto &level : std::as_const(levels)) {
+        qreal widest = 0;
+        for (const auto &[node, natural] : level) widest = std::max(widest, natural);
+        widest = std::min(widest, kMaxManualNodeWidthPx);
+        // The widest node keeps its own layout: as a hand width its text would wrap 10 px earlier.
+        for (const auto &[node, natural] : level)
+            if (widest > natural + 0.5) widths.insert(node, widest);
+    }
+    return widths;
+}
+
 // FEAT-026 fase C (foto di riferimento dell'utente 2026-10-21). Ogni figlio ha il suo ingombro (il nodo
 // con i suoi discendenti) e si mette accanto ai fratelli senza sovrapporsi:
 // - organigramma: figli in riga sotto il genitore (sopra con la direzione "alto"), la riga centrata
@@ -701,6 +732,150 @@ void MapLayout::shiftSubtree(MindNode *node, qreal dy) {
     m_autoPositions[node].ry() += dy;
     if (childrenHidden(node)) return;  // FEAT-016: i figli nascosti non hanno un posto
     for (const auto &child : node->children) if (!child->floating) shiftSubtree(child.get(), dy);
+}
+
+bool MapLayout::laidOnAxis(const MindNode *node) {
+    if (!node || !node->parent || node->floating || node->summaryTopic) return false;
+    const auto setsAxis = [](const MindNode *at) { return setsTimeline(at) || setsFishbone(at); };
+    return setsAxis(node->parent)
+        || (node->parent->parent && !node->parent->floating && !node->parent->summaryTopic && setsAxis(node->parent->parent));
+}
+
+bool MapLayout::isTableCell(const MindNode *node) const {
+    const auto cell = m_tableCells.constFind(node->id);
+    return (cell != m_tableCells.cend() && cell->owner != node->id) || m_tableFrames.contains(node->id);
+}
+
+bool MapLayout::keepsHandMove(const MindNode *node) const {
+    return node && node->parent && !node->floating && !node->summaryTopic && !node->manualOffset.isNull()
+        && !laidOnAxis(node) && !isTableCell(node);
+}
+
+QHash<MindNode *, QPointF> MapLayout::placedPositions(MindNode *top) const {
+    QHash<MindNode *, QPointF> placed;
+    const auto topAuto = m_autoPositions.constFind(top);
+    if (!top || topAuto == m_autoPositions.cend()) return placed;
+    // First pass: a topic moved by hand from its parent's place, any other from its automatic place
+    // carried by its parent's move (BUG-013: the branch of a dragged topic follows it).
+    const std::function<void(MindNode *, QPointF, QPointF)> place = [&](MindNode *node, QPointF parentAt, QPointF parentAuto) {
+        const auto autoAt = m_autoPositions.constFind(node);
+        if (autoAt == m_autoPositions.cend()) return;  // hidden under a collapsed topic: not laid out
+        const QPointF at = keepsHandMove(node) ? parentAt + node->manualOffset : autoAt.value() + parentAt - parentAuto;
+        placed.insert(node, at);
+        for (const auto &child : node->children) place(child.get(), at, autoAt.value());
+    };
+    placed.insert(top, topAuto.value());
+    for (const auto &child : top->children) place(child.get(), topAuto.value(), topAuto.value());
+    // Second pass, from the leaves up: where a branch holds topics moved by hand, the other children of
+    // each parent on the way up (with their branches) move along the stacking axis, in order on each
+    // side, until no topic of theirs touches a topic moved by hand (with the gap between siblings) or
+    // overlaps a sibling's branch already placed. A new topic no longer lands on a topic moved there,
+    // and a branch grown by the room made inside it pushes its neighbours. Parents with no hand move
+    // below them are not touched, so the automatic layout stays as it is.
+    QHash<const MindNode *, QRectF> shapes;  // each box measured once per call
+    const auto box = [&](const MindNode *node) {
+        auto it = shapes.constFind(node);
+        if (it == shapes.cend()) {
+            const NodeGeometry *item = geometry(node);
+            it = shapes.insert(node, item ? item->normalBoundingRect() : QRectF(-105, -20, 210, 40));
+        }
+        return it.value().translated(placed.value(const_cast<MindNode *>(node)));
+    };
+    // withHandMoved false: without the sub-branches moved by hand, which make room at their own level
+    // and must not push their ancestor away from where they were dropped.
+    const std::function<void(const MindNode *, QList<QRectF> &, bool)> boxes = [&](const MindNode *node, QList<QRectF> &into, bool withHandMoved) {
+        into.append(box(node));
+        for (const auto &child : node->children)
+            if (!child->floating && placed.contains(child.get()) && (withHandMoved || !keepsHandMove(child.get())))
+                boxes(child.get(), into, withHandMoved);
+    };
+    const std::function<void(MindNode *, QPointF)> shift = [&](MindNode *node, QPointF by) {
+        placed[node] += by;
+        for (const auto &child : node->children)
+            if (!child->floating && placed.contains(child.get())) shift(child.get(), by);
+    };
+    // Returns true when node's branch holds a topic moved by hand.
+    const std::function<bool(MindNode *)> clear = [&](MindNode *node) {
+        QList<MindNode *> moved, others;
+        bool handMoved = false;
+        for (const auto &child : node->children) {
+            if (child->summaryTopic || !placed.contains(child.get())) continue;
+            if (child->floating) {  // its own branch makes room inside; it is no obstacle here
+                clear(child.get());
+                continue;
+            }
+            handMoved |= clear(child.get());
+            if (isTableCell(child.get()) || laidOnAxis(child.get())) continue;
+            if (keepsHandMove(child.get())) {
+                moved.append(child.get());
+                handMoved = true;
+            } else {
+                others.append(child.get());
+            }
+        }
+        if (!handMoved || others.isEmpty() || setsTreeTable(node)) return handMoved;
+        const bool alongX = MapStructure::typeOf(node) == MapStructure::Type::OrgChart;  // a row of children
+        const qreal gap = node->parent ? m_spacing.sibling : m_spacing.branch;
+        const auto start = [alongX](const QRectF &rect) { return alongX ? rect.left() : rect.top(); };
+        const auto end = [alongX](const QRectF &rect) { return alongX ? rect.right() : rect.bottom(); };
+        const auto along = [alongX](qreal by) { return alongX ? QPointF(by, 0) : QPointF(0, by); };
+        // Each branch as its topics' boxes with their bounds: two branches are compared topic by topic
+        // only when their bounds meet (a hand move costs a pass over the parents above it, not n^2).
+        struct Branch { QRectF bounds; QList<QRectF> rects; };
+        const auto branchOf = [&](const MindNode *child, bool withHandMoved) {
+            Branch branch;
+            boxes(child, branch.rects, withHandMoved);
+            for (const QRectF &rect : std::as_const(branch.rects)) branch.bounds = branch.bounds.united(rect);
+            return branch;
+        };
+        QList<Branch> fixed;  // the branches moved by hand, kept clear by the gap
+        for (const MindNode *child : std::as_const(moved)) fixed.append(branchOf(child, true));
+        QList<Branch> settled;  // the branches already placed, not to be overlapped
+        // How far the branch must move on so that none of its topics is in the way of those.
+        const auto needed = [&](const Branch &branch, qreal by) {
+            qreal more = 0;
+            const QRectF bounds = branch.bounds.translated(along(by));
+            const auto check = [&](const QList<Branch> &others, qreal margin) {
+                for (const Branch &other : others) {
+                    if (!other.bounds.adjusted(-margin, -margin, margin, margin).intersects(bounds)) continue;
+                    for (const QRectF &rect : branch.rects) {
+                        const QRectF at = rect.translated(along(by));
+                        for (const QRectF &blocking : other.rects)
+                            if (blocking.adjusted(-margin, -margin, margin, margin).intersects(at)) more = std::max(more, end(blocking) + gap - start(at));
+                    }
+                }
+            };
+            check(fixed, gap);
+            check(settled, 0);
+            return more;
+        };
+        std::stable_sort(others.begin(), others.end(), [&](MindNode *a, MindNode *b) {
+            const QPointF pa = placed.value(a), pb = placed.value(b);
+            return alongX ? pa.x() < pb.x() : pa.y() < pb.y();
+        });
+        for (const int side : {1, -1, 0}) {
+            qreal pushed = 0;  // what the previous sibling on this side moved: the order is kept
+            for (MindNode *child : std::as_const(others)) {
+                if (sideOf(child) != side) continue;
+                const Branch branch = branchOf(child, false);
+                qreal by = pushed;
+                qsizetype blockers = 1;
+                for (const Branch &other : std::as_const(fixed)) blockers += other.rects.size();
+                for (const Branch &other : std::as_const(settled)) blockers += other.rects.size();
+                for (qsizetype round = 0; round < blockers; ++round) {  // each round passes at least one
+                    const qreal more = needed(branch, by);
+                    if (more <= 0) break;
+                    by += more;
+                }
+                if (by > 0) shift(child, along(by));
+                pushed = by;
+                settled.append(branchOf(child, false));  // where it stands now
+            }
+        }
+        return handMoved;
+    };
+    clear(top);
+    return placed;
 }
 
 // FEAT-012 (passo 4a): Mappa mentale su due lati. Il centrale sta in (0, 0); i rami principali si

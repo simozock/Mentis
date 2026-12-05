@@ -161,6 +161,8 @@ public:
     qreal manualTextWidth() const;
     qreal textBlockWidth(qreal content, qreal maxWidth) const;
     qreal plainWrapWidth(qreal boxWidth) const;
+    // FEAT-022: left edge of a plain title block `width` wide in `textBox`, by the topic's alignment.
+    qreal plainTextLeft(const QRectF &textBox, qreal width) const;
     qreal maxTextNodeWidth() const;
     qreal padX() const;
     qreal padY() const;

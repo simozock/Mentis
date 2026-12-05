@@ -18,7 +18,7 @@ Open the list of sheets, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> 
 
 ## Manage sheets
 
-Right-click the sheet name, or **Main menu** › **Edit**:
+Use the buttons next to the sheet name, or **Main menu** › **Edit**:
 
 - **Rename sheet…**
 - **Duplicate sheet**: a copy with all its topics.

@@ -12,6 +12,7 @@
 #include "richresources.h"
 #include "stylecontrols.h"
 #include "toggleswitch.h"
+#include "view_select.h"
 
 #include <QAction>
 #include <QApplication>
@@ -268,11 +269,7 @@ void NotesTest::outlinerShowsTheNoteBelowTheRow() {
     MindNode *noted = addNode(QStringLiteral("Con nota sotto"));
     noted->notes = QStringLiteral("prima riga\nseconda riga\nterza riga");
     m_scene->updateNode(noted);
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    QVERIFY(outliner);
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QApplication::processEvents();
     QTreeView *tree = nullptr;
     for (auto *candidate : m_window->findChildren<QTreeView *>())
@@ -300,7 +297,7 @@ void NotesTest::outlinerShowsTheNoteBelowTheRow() {
     QTest::keyClick(inlineEditor->textEdit(), Qt::Key_Escape);
     QApplication::processEvents();
     QVERIFY(noted->notes.endsWith(QStringLiteral("quarta riga")));
-    outliner->click();
+    chooseView(&*m_window, QStringLiteral("Mind map"));
     QApplication::processEvents();
 }
 
@@ -455,17 +452,14 @@ void NotesTest::snapshotForVisualReview() {
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/notes-shown.png")));
     m_window->findChild<SheetStylePanel *>()->showNotesSwitch()->click();
-    QPushButton *outliner = nullptr;
-    for (auto *button : m_window->findChildren<QPushButton *>())
-        if (button->text() == QStringLiteral("Outliner")) outliner = button;
-    outliner->click();
+    QVERIFY(chooseView(&*m_window, QStringLiteral("Outliner")));
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/notes-outliner.png")));
     emit m_scene->noteActivated(a);  // nell'outliner: scrittura sul posto
     QTest::qWait(300);
     QVERIFY(m_window->grab().save(dir + QStringLiteral("/notes-outliner-edit.png")));
     m_window->outlineNoteEditor()->commitAndClose();
-    outliner->click();
+    chooseView(&*m_window, QStringLiteral("Mind map"));
 }
 
 QTEST_MAIN(NotesTest)

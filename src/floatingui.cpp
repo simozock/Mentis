@@ -128,7 +128,6 @@ QString controlsStyleSheet() {
         QPushButton:hover { background:@hover; }
         QPushButton:pressed { background:@pressed; }
         QLabel { color:@muted; background:transparent; font-size:12px; padding:0 8px; }
-        QLabel#MapTitle { color:@text; font-size:14px; font-weight:600; padding:0; }
         QLabel#MapSubtitle { color:@muted; font-size:12px; padding:0; }
         QLineEdit { color:@text; background:transparent; border:0; padding:0; margin:0;
                     font-size:14px; font-weight:600;
@@ -150,6 +149,18 @@ void setupIconButton(QToolButton *button) {
     button->setIconSize(QSize(kIconSize, kIconSize));
     button->setFocusPolicy(Qt::NoFocus);
 }
+}
+
+FloatingSeparator::FloatingSeparator(int height, int lineHeight, QWidget *parent)
+    : QWidget(parent), m_lineHeight(lineHeight) {
+    setFixedSize(kWidthPx, height);
+}
+
+void FloatingSeparator::paintEvent(QPaintEvent *) {
+    QPainter painter(this);
+    QColor line = FloatingUi::tone().muted;
+    line.setAlphaF(line.alphaF() * 0.35);
+    painter.fillRect(QRect(width() / 2, (height() - m_lineHeight) / 2, 1, m_lineHeight), line);
 }
 
 FloatingGroup::FloatingGroup(QWidget *parent) : QWidget(parent) {
@@ -461,13 +472,18 @@ void FloatingSelect::showPopup() {
         emit activated(index);
     };
     if (reordered) popup->moved = [this](int from, int to) { if (reordered) reordered(from, to); };
-    // Le select fisse stanno in basso: l'elenco si apre sopra, a 4 px, e sotto solo se sopra
-    // manca spazio.
+    // The list opens 4 px away, towards the inside of the window: below a select in the window's
+    // top half (the sheets, top bar), above one in the bottom half (zoom); the other side only
+    // when the screen has no room.
     const QRect global(mapToGlobal(QPoint(0, 0)), size());
-    QPoint at(global.left(), global.top() - 4 - popup->height());
+    const QPoint below(global.left(), global.bottom() + 1 + 4);
+    const QPoint above(global.left(), global.top() - 4 - popup->height());
+    const bool inTopHalf = mapTo(window(), QPoint(0, height() / 2)).y() < window()->height() / 2;
+    QPoint at = inTopHalf ? below : above;
     if (const QScreen *s = screen()) {
         const QRect available = s->availableGeometry();
-        if (at.y() < available.top()) at.setY(global.bottom() + 1 + 4);
+        if (inTopHalf && at.y() + popup->height() > available.bottom()) at = above;
+        else if (!inTopHalf && at.y() < available.top()) at = below;
         at.setX(std::clamp(at.x(), available.left(), std::max(available.left(), available.right() - popup->width())));
     }
     popup->move(at);
