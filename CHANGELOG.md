@@ -12,6 +12,40 @@ All notable changes to Mentis are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
+A tidier window, floating topics that behave like the rest of the map, and an Android app ready
+for Google Play.
+
+### Added
+
+- A view select next to Home switches between Mind map, Outliner and Gantt.
+- Buttons beside the sheet select rename, duplicate and delete the sheet.
+- A floating topic can have a boundary of its own, and dropping it on a topic joins it to the map.
+- Dragging the central topic scrolls the view.
+- Justify works on the phone too.
+- Phone: Up and Down move between tasks in the Gantt, whose table is sized like a spreadsheet,
+  with its own grip for the panel; Tab while typing a title adds a child; a Map button returns
+  from the Outliner or the Gantt.
+- Android: the Mentis folder is chosen with the system folder picker; the app targets Android 16
+  (API 36) and is also built as a bundle for Google Play.
+
+### Changed
+
+- The topic bar puts Relationship and Format painter first; Fit and Present join the focus mode
+  buttons; the sheets and the save state are in the bottom left.
+- Topic text is centred by default, and the alignment is kept in wide topics and under wide
+  pictures.
+- A topic moved by hand keeps its distance from its parent, whatever its siblings do.
+- Phone: the side panel button shows where the panel opens; the note and tags windows open with
+  the keyboard; a select's list is as wide as its row.
+
+### Fixed
+
+- Enter on a floating topic no longer adds a main topic.
+- Plain arrow keys after Ctrl+arrows move on from the topic instead of keeping the others selected.
+- A crash on Windows with maps 500 levels deep.
+
 ## [1.1.0] - 2026-11-25
 
 Mentis comes to Android phones: the same maps, with an app made for touch.
