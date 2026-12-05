@@ -26,7 +26,7 @@ jobs:
           version: '6.8.3'
           arch: ${{ matrix.qt_arch }}
           cache: true
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22  # v4.5.0-rc3 (was @latest)
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4  # v4.5.0-rc3 (was @latest)
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMENTIS_BUILD_BENCHMARKS=ON -DMENTIS_WARNINGS_AS_ERRORS=${{ matrix.warnings_as_errors || 'OFF' }}
       - name: Build
